@@ -13,6 +13,16 @@ export function decode(bytes){
 }
 export const raw=value=>typeof value==='string'?strToU8(value):value
 export const pack=files=>zipSync(Object.fromEntries(Object.entries(files).map(([path,data])=>[validate(path),raw(data)])),{level:1})
+export function startFile(files){
+ const paths=Object.keys(files).sort((a,b)=>a.split('/').length-b.split('/').length||a.localeCompare(b))
+ const readable=paths.filter(p=>typeof files[p]==='string'&&files[p].trim())
+ return readable.find(p=>/(^|\/)(main|app|index|server)\.(py|[cm]?[jt]sx?)$/i.test(p))||
+  readable.find(p=>codeFile(p)&&!p.endsWith('__init__.py'))||readable[0]||paths[0]
+}
+export function sourceEntry(p){
+ if(/(^|\/)(\.git|\.venv|venv|node_modules|__pycache__|\.next|\.pytest_cache|dist|build|coverage|\.worktrees)(\/|$)/.test(p))return false
+ return /\.(py|[cm]?[jt]sx?|css|html|vue|svelte|rs|go|java|c|h|cpp|cs|rb|php|sh|sql|toml|ya?ml|md)$/i.test(p)||/(^|\/)(Dockerfile|requirements\.txt|package\.json|tsconfig\.json)$/.test(p)
+}
 export async function readRepo(list,folder=false){
  const result=Object.create(null)
  let total=0,count=0
@@ -24,7 +34,8 @@ export async function readRepo(list,folder=false){
   return true
  }
  for(const file of list){
-  const path=folder?file.webkitRelativePath.split('/').slice(1).join('/'):file.name
+  const relative=file.webkitRelativePath?.replaceAll('\\','/')
+  const path=folder&&relative?.includes('/')?relative.split('/').slice(1).join('/'):file.name
   if(!folder&&list.length===1&&/\.zip$/i.test(path)){
    if(file.size>134217728)throw Error('Archive exceeds 128 MiB')
    const entries=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:e=>!e.name.endsWith('/')&&check(e.name,e.originalSize)})
@@ -58,17 +69,24 @@ export function analyze(path,text){
  if(path.endsWith('.py')){
   const walk=(node,parent,scope='')=>{
    let next=parent
-   if(node.type.isError)root.warning='Incomplete Python syntax'
+   if(node.type.isError){
+    // Lezer requires an expression even though Python permits a bare yield.
+    const bare=node.parent?.name==='YieldStatement'&&node.from===node.to&&
+     /^yield\s*(?:#.*)?$/.test(text.slice(node.parent.from,node.to))&&/^\s*(?:#.*)?$/.test(text.slice(node.to).split('\n',1)[0])
+    if(!bare)root.warning='Incomplete Python syntax'
+   }
    const id=node.getChild('VariableName')
    if(['FunctionDefinition','ClassDefinition'].includes(node.name)&&id){
     const name=text.slice(id.from,id.to)
     const kind=node.name==='FunctionDefinition'?'function':'class'
     next=add(parent,kind,name,node.from,node.to,{qual:scope+name,offset:id.from,signature:short(node.from,node.getChild('Body')?.from||node.to)})
     scope+=name+'.'
+   }else if(node.name==='Decorator'&&node.getChild('ArgList')){
+    next=add(parent,'decorator',text.slice(node.from+1,node.getChild('ArgList').from).trim(),node.from,node.to)
    }else if(node.name==='CallExpression'){
     const name=short(node.from,node.firstChild.to)
     next=add(parent,'call',name,node.from,node.to,{signature:short(node.from,node.to)})
-   }else if(/^(ImportStatement|AssignStatement|ReturnStatement|RaiseStatement|IfStatement|ForStatement|WhileStatement|WithStatement|TryStatement|YieldExpression|ParamList|MatchStatement)$/.test(node.name)){
+   }else if(/^(ImportStatement|AssignStatement|ReturnStatement|RaiseStatement|IfStatement|ForStatement|WhileStatement|WithStatement|TryStatement|YieldStatement|YieldExpression|ParamList|MatchStatement)$/.test(node.name)){
     next=add(parent,node.name.replace(/Statement|Expression/,'').toLowerCase(),short(node.from,node.to).split(/: /)[0],node.from,node.to)
    }
    for(let child=node.firstChild;child;child=child.nextSibling)walk(child,next,scope)
@@ -109,10 +127,22 @@ export function resolveImport(path,spec,files){
   if(dots)base=parts.slice(0,Math.max(0,parts.length-dots+1)).join('/')
   spec=spec.slice(dots).replaceAll('.','/')
  }else if(spec.startsWith('.'))base=parts.join('/')
+ else if(spec.startsWith('@/')){
+  for(let i=parts.length;i>=0;i--){
+   const prefix=parts.slice(0,i).join('/')
+   const config=files[(prefix?prefix+'/':'')+'vite.config.js']
+   if(typeof config!=='string')continue
+   const match=config.match(/^\s*['"]@['"]\s*:\s*path\.resolve\(\s*(?:import\.meta\.dirname|__dirname)((?:,\s*['"][\w./-]+['"])+)\s*\)/m)
+   if(!match)return
+   base=[prefix,...Array.from(match[1].matchAll(/['"]([\w./-]+)['"]/g),m=>m[1])].filter(Boolean).join('/')
+   spec=spec.slice(2)
+   break
+  }
+ }
  const stack=base?base.split('/'):[]
  for(const bit of spec.split('/'))if(bit==='..')stack.pop();else if(bit&&bit!=='.')stack.push(bit)
  const prefix=stack.join('/')
- const endings=py?['.py','/__init__.py']:['','.js','.jsx','.ts','.tsx','/index.js','/index.ts','/index.tsx']
+ const endings=py?['.py','/__init__.py']:['','.js','.mjs','.cjs','.jsx','.ts','.tsx','/index.js','/index.ts','/index.tsx']
  return endings.map(e=>prefix+e).find(p=>Object.hasOwn(files,p))
 }
 export function dependencies(root,files){
@@ -123,15 +153,30 @@ export function dependencies(root,files){
   const line=text.slice(n.from,n.to)
   const py=root.path.endsWith('.py')
   const m=py?line.match(/^from\s+([\w.]+)\s+import\s+([\s\S]+)/):line.match(/^import\s+(.+?)\s+from\s+['"](.+?)['"]/s)
-  const spec=py?m?.[1]||line.match(/^import\s+([\w.]+)/)?.[1]:m?.[2]
+  const spec=py?m?.[1]||line.match(/^import\s+([\w.]+)/)?.[1]:m?.[2]||line.match(/^import\s*['"]([^'"]+)['"]/)?.[1]
   if(!spec)continue
-  const path=resolveImport(root.path,spec,files)
+  delete n.target
+  const path=resolveImport(root.path,spec,files)|| (py&&!spec.startsWith('.')&&!Object.hasOwn(files,root.path.replace(/[^/]+$/,'__init__.py'))?resolveImport(root.path,'.'+spec,files):undefined)
+  n.modules=[]
+  if(py&&m){
+   for(const part of m[2].replace(/[()]/g,'').split(',')){
+    const [name,alias]=part.trim().split(/\s+as\s+/)
+    if(!/^\w+$/.test(name))continue
+    const modulePath=resolveImport(root.path,spec+(spec.endsWith('.')?'':'.')+name,files)
+    if(modulePath){
+     n.modules.push(modulePath)
+     refs.push(modulePath)
+     aliases.set(alias||name,{path:modulePath})
+    }
+   }
+  }
   if(!path)continue
   n.target=path
   refs.push(path)
   if(!m){aliases.set(line.split(/\s+as\s+/)[1]||spec,{path});continue}
   for(const part of m[py?2:1].replace(/[{}()]/g,'').split(',')){
    const [name,alias]=part.trim().split(/\s+as\s+/)
+   if(py&&n.modules.includes(aliases.get(alias||name)?.path))continue
    aliases.set(alias||name,{path,name:name==='*'?null:name})
   }
  }
@@ -140,6 +185,12 @@ export function dependencies(root,files){
   const parts=n.name.split('.'),ref=aliases.get(parts[0])
   n.target=ref?.path||root.path
   n.symbol=ref?.name||parts.at(-1)
+  delete n.callback
+  if(n.name==='run_in_threadpool'){
+   const match=text.slice(n.from,n.to).match(/^run_in_threadpool\(\s*(\w+)\.(\w+)\s*[,)]/)
+   const module=match&&aliases.get(match[1])
+   if(module)n.callback={target:module.path,symbol:match[2]}
+  }
  }
  root.refs=[...new Set(refs)]
  return root

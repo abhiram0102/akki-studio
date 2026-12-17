@@ -1,9 +1,12 @@
 import {dragPositions} from './storage.mjs'
-import React,{useMemo} from 'react'
+import {connections} from './connections.mjs'
+import React,{useMemo,useState} from 'react'
 import Flow,{Background,Controls,MarkerType} from 'reactflow'
 import dagre from '@dagrejs/dagre'
 
-export default function DependencyMap({layoutPositions,arrange,index,items,links,active,visit,expanded,toggle}){
+export default function DependencyMap({files,layoutPositions,arrange,index,items,links,active,visit,expanded,toggle}){
+ const [selected,choose]=useState(''),[all,show]=useState(false)
+ const evidence=useMemo(()=>connections(files,index),[files,index])
  const map=useMemo(()=>{
   const vertices=new Map(),owners=new Map(),arcs=new Map()
   function walk(item,parent){
@@ -18,36 +21,50 @@ export default function DependencyMap({layoutPositions,arrange,index,items,links
    else{owners.set(item.path,owner);vertices.get(owner).count++}
   }
   for(const item of items)walk(item,null)
-  if(vertices.size>130)return null
-  function edge(from,to,type){
+  function edge({from,to,type,...proof}){
    const source=owners.get(from),target=owners.get(to)
-   if(!source||!target||source===target)return
-   const id=JSON.stringify([source,target,type])
-   if(arcs.has(id)){arcs.get(id).count++;return}
-   arcs.set(id,{source,target,type,count:1,id})
+   if(!source||!target)return
+   if(source===target){vertices.get(source).internal=(vertices.get(source).internal||0)+1;return}
+   const id=JSON.stringify([source,target])
+   if(!arcs.has(id))arcs.set(id,{source,target,type,id,proofs:[]})
+   arcs.get(id).proofs.push({type,...proof})
   }
-  for(const path of owners.keys())for(const ref of index[path].refs)edge(path,ref,'imports')
-  for(const [key,paths] of Object.entries(links))for(const path of paths)edge(key.split(':')[0],path,'reads')
-  const layout=new dagre.graphlib.Graph().setGraph({ranksep:64,nodesep:24}).setDefaultEdgeLabel(()=>({}))
+  evidence.forEach(edge)
+  for(const [key,paths] of Object.entries(links))for(const path of paths)edge({from:key.split(':')[0],to:path,type:'linked artifact',node:index[key.split(':')[0]],dest:index[path]})
+  const connected=new Set([...arcs.values()].flatMap(a=>[a.source,a.target]))
+  const isolated=[...vertices].filter(([key,v])=>!connected.has(key)&&!v.internal)
+  const hidden=!all&&isolated.length<vertices.size?isolated.length:0
+  if(hidden)for(const [key] of isolated)vertices.delete(key)
+  if(vertices.size>130)return null
+  const layout=new dagre.graphlib.Graph().setGraph({ranksep:78,nodesep:32}).setDefaultEdgeLabel(()=>({}))
   const ids=new Map([...vertices.keys()].map((key,i)=>[key,'module'+i]))
   for(const id of ids.values())layout.setNode(id,{width:172,height:56})
   for(const {source,target} of arcs.values())layout.setEdge(ids.get(source),ids.get(target))
   dagre.layout(layout)
-  const nodes=[...vertices].map(([key,{item,count}])=>{
+  const nodes=[...vertices].map(([key,{item,count,internal}])=>{
    const id=ids.get(key),{x,y}=layout.node(id)
-   return {id,position:{x:x-86,y:y-28},className:active===key?'active':'',data:{item,label:<div title={key}><strong>{item.kind==='folder'?'+ ':''}{item.name}</strong><small>{item.kind==='folder'?count+' files':item.kind==='binary'?'Binary':key.includes('/')?key.slice(0,key.lastIndexOf('/')):'Root module'}</small></div>}}
+   return {id,position:{x:x-86,y:y-28},className:active===key?'active':'',data:{item,label:<div title={key}><strong>{item.kind==='folder'?'+ ':''}{item.name}</strong><small>{item.kind==='folder'?count+' files'+(internal?' · '+internal+' internal':''):item.kind==='binary'?'Binary':key.includes('/')?key.slice(0,key.lastIndexOf('/')):'Root module'}</small></div>}}
   })
-  const edges=[...arcs.values()].map(({id,source,target,type,count})=>({
-   id,source:ids.get(source),target:ids.get(target),label:type+(count>1?' × '+count:''),markerEnd:{type:MarkerType.ArrowClosed},
-   style:{stroke:type==='imports'?'#88b7fd':'#65ebcc',strokeWidth:2},labelStyle:{fill:'#bdeee5'},labelBgStyle:{fill:'#112436'}
+  const edges=[...arcs.values()].map(({id,source,target,type,proofs})=>({
+   id,source:ids.get(source),target:ids.get(target),label:type+(proofs.length>1?' +'+(proofs.length-1):''),animated:false,markerEnd:{type:MarkerType.ArrowClosed},
+   style:{stroke:type==='import'?'#88b7fd':'#65ebcc',strokeDasharray:type==='route match'?'6 4':undefined,strokeWidth:2},labelStyle:{fill:'#bdeee5'},labelBgStyle:{fill:'#112436'}
   }))
-  return {nodes,edges}
- },[items,links,expanded,index,active])
- if(!map)return <p>More than 130 visible modules. Search for a folder or use LLD to browse the entire tree.</p>
+  return {nodes,edges,arcs,hidden}
+ },[items,links,expanded,index,active,all,evidence])
+ if(!map)return <p>{all&&<button onClick={()=>show(false)}>Focus connections</button>}More than 130 visible modules. Search for a folder or use LLD to browse the entire tree.</p>
  if(!map.nodes.length)return <p>No matching files</p>
- return <div className="canvas dependencyMap"><Flow key={JSON.stringify(map.nodes.map(n=>n.data.item.path))} {...map} nodes={map.nodes.map(n=>({...n,width:172,height:56,position:layoutPositions[n.data.item.path]||n.position}))} nodesDraggable onNodesChange={changes=>arrange(prev=>dragPositions(prev,changes,id=>map.nodes.find(n=>n.id===id).data.item.path))} nodesConnectable={false} deleteKeyCode={null} fitView fitViewOptions={{padding:.17}} onNodeClick={(_,n)=>{
+ const arc=map.arcs.get(selected)
+ return <>
+ <div className="mapInfo">
+ <span>{map.edges.length?map.edges.length+' links · click for source':'No links between visible groups · expand to inspect'}</span>
+ {!!map.hidden&&<button onClick={()=>show(true)}>Show {map.hidden} unlinked</button>}
+ {all&&<button onClick={()=>show(false)}>Focus connections</button>}
+ </div>
+ {arc&&<div className="proofs"><button onClick={()=>choose('')}>Close</button> Static evidence · execution unverified
+ {arc.proofs.map(({node,dest,type,detail},i)=><div key={i}><b>{type} {detail}</b> <button onClick={()=>visit(node,false)}>{node.path}:{node.line}</button> → <button onClick={()=>visit(dest,false)}>{dest.path}:{dest.line}</button></div>)}</div>}
+ <div className="canvas dependencyMap"><Flow onEdgeClick={(_,edge)=>choose(edge.id)} onPaneClick={()=>choose('')}  key={JSON.stringify([map.nodes.map(n=>n.data.item.path),map.edges.map(e=>e.id)])} {...map} nodes={map.nodes.map(n=>({...n,width:172,height:56,position:layoutPositions[n.data.item.path]||n.position}))} nodesDraggable onNodesChange={changes=>arrange(prev=>dragPositions(prev,changes,id=>map.nodes.find(n=>n.id===id).data.item.path))} nodesConnectable={false} deleteKeyCode={null} fitView fitViewOptions={{padding:.17}} onNodeClick={(_,n)=>{
   const item=n.data.item
   if(item.kind==='folder')toggle(item.path)
   else visit(item,false)
- }}><Background color="#354759" gap={18}/><Controls showInteractive={false}/></Flow></div>
+ }}><Background color="#354759" gap={18}/><Controls showInteractive={false}/></Flow></div></>
 }

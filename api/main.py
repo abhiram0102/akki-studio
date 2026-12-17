@@ -8,7 +8,7 @@ from request_trace import install_request_trace
 from python_studio import install_python
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-install_request_trace(app)
+install_request_trace(app, root=os.path.dirname(os.path.abspath(__file__)))
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost","127.0.0.1"])
 
 

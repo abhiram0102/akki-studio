@@ -32,7 +32,11 @@ If your provider needs authentication, set `MODEL_KEY` in your environment. Recr
 
 ### Frontend and API tracing
 
-**App requests** listens for instrumented same-origin fetch and XMLHttpRequest traffic under /api/ from another tab. For a FastAPI app, install the middleware in api/request_trace.py, serve ui/requests.js before your app bundle, and reverse-proxy Studio and your app under the same origin. The capture switch expires after ten minutes. It records the route template, handler, browser and server timings and response status, excluding request bodies, credentials and query strings. This shows the HTTP boundary. It does not instrument database queries or internal service calls.
+**App requests** listens for instrumented same-origin fetch and XMLHttpRequest traffic under /api/ from another tab. For a FastAPI app, install the middleware in api/request_trace.py, serve ui/requests.js before your app bundle, and reverse-proxy Studio and your app under the same origin. The capture switch expires after ten minutes. It records the route template, handler, browser and server timings and response status, excluding request bodies, credentials and query strings. Pass a trusted application source directory as `install_request_trace(app, root=...)` to enable local development profiling for same-origin localhost requests. With no root only HTTP timing is reported. The event list includes calls, coroutine suspension and resumption, return types, bytes and chunks. Click a matched event to open its source. Profiling adds overhead. Each report contains at most 256 events from the event-loop thread. Database internals, thread pools, other processes and external services are outside this scope. Workers use a private temporary directory for single-use reports with a 120-second retrieval window. Keep this instrumentation off production servers.
+
+### Explore a repository
+
+Open a folder or ZIP. Source only skips dependencies and build outputs on folder imports. Files · LLD opens the tree. HLD groups static references and lets you inspect their evidence. Flow follows supported HTTP method and path matches, call arguments and return expressions across Python and JavaScript/TypeScript files. These matches are candidates. Verify executed calls separately in App requests. Ambiguous routes and dynamic dispatch may be unresolved.
 
 ### Scope and safety
 

@@ -29,3 +29,6 @@
 .traceView header{flex-wrap:wrap}
 .traceView .react-flow__node,.dependencyMap .react-flow__node{cursor:grab}
 .traceView .react-flow__node.dragging,.dependencyMap .react-flow__node.dragging{cursor:grabbing}
+.runtimeEvents{max-height:46%;overflow:auto;padding:8px;background:#091524;font:12px/1.6 monospace;color:#80ebd0}
+.runtimeEvents button{display:block;width:100%;text-align:left;white-space:normal;height:auto;margin-top:4px;font:12px/1.5 monospace;overflow-wrap:anywhere}
+.runtimeEvents button:disabled{opacity:.85}

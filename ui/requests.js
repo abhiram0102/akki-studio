@@ -14,9 +14,24 @@
  function finish(item,status,get){
   if(!item||!enabled())return
   const matched=get('X-Studio-Trace')===item.id
-  channel.postMessage({id:item.id,caller:item.caller,method:item.method,page:item.page,status,
+  const row={id:item.id,caller:item.caller,method:item.method,page:item.page,status,
    route:matched?get('X-Studio-Route'):null,handler:matched?get('X-Studio-Handler'):null,
-   server:matched?Number(get('X-Studio-Ms')):null,elapsed:Math.round((performance.now()-item.start)*100)/100})
+   server:matched?Number(get('X-Studio-Ms')):null,elapsed:Math.round((performance.now()-item.start)*100)/100}
+  channel.postMessage(row)
+  const key=matched&&get('X-Studio-Report')
+  if(key)readReport(key,row).catch(()=>{})
+ }
+ async function readReport(key,row){
+  for(let i=0;i<120&&enabled();i++){
+   const res=await original.call(globalThis,'/api/studio-runtime-report',{headers:{'X-Studio-Report':key},cache:'no-store'})
+   if(res.status===404){await new Promise(resolve=>setTimeout(resolve,1000));continue}
+   if(!res.ok)return
+   const report=await res.json()
+   if(!enabled())return
+   channel.postMessage({...row,report})
+   if(report.done)return
+   await new Promise(resolve=>setTimeout(resolve,i<4?250:1000))
+  }
  }
  globalThis.fetch=async function(input,options){
   const r=input instanceof Request?input:null

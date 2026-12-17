@@ -28,3 +28,52 @@ test('relative import and direct calls rename together',()=>{
 test('reject unsafe paths',()=>{
  for(const path of ['../app.py','/etc/hosts','a\\b','a/../b','C:/a','__proto__'])assert.throws(()=>validate(path))
 })
+import {connections} from './connections.mjs'
+test('new imports, changed routes and removed targets update evidence on cached nodes',async()=>{
+ const upload=async(name,source)=>readRepo([{name,arrayBuffer:async()=>new TextEncoder().encode(source).buffer}])
+ const files=await upload('jobs/start.py','from helper import send')
+ const first=analyze('jobs/start.py',files['jobs/start.py'])
+ function edges(){
+  const index=Object.fromEntries(Object.entries(files).map(([p,v])=>[p,dependencies(p==='jobs/start.py'?first:analyze(p,v),files)]))
+  return connections(files,index)
+ }
+ assert.equal(edges().length,0)
+ Object.assign(files,await upload('jobs/helper.py','def send():\n    requests.post("/submit")'))
+ assert.equal(edges()[0].to,'jobs/helper.py')
+ files['service.py']='@app.post("/submit")\ndef receive(): pass'
+ assert.equal(edges().find(e=>e.type==='route match').node.line,2)
+ files['other.py']=files['service.py']
+ assert.equal(edges().length,1)
+ delete files['other.py']
+ files['service.py']=files['service.py'].replace('post','get')
+ assert.equal(edges().length,1)
+ delete files['jobs/helper.py']
+ assert.equal(edges().length,0)
+ assert.equal(first.children[0].target,undefined)
+})
+test('JS imports and literal requests resolve without scanning comments',()=>{
+ const files={'web.jsx':"import './style.css'; fetch('/ping')",'style.css':'','api.py':'@app.get("/ping")\ndef ping(): pass','docs.py':'# requests.get("/ping")'}
+ const idx=Object.fromEntries(Object.keys(files).map(p=>[p,dependencies(analyze(p,files[p]),files)]))
+ assert.deepEqual(connections(files,idx).map(e=>e.to),['style.css','api.py'])
+})
+import {sourceFlow} from './sourceFlow.mjs'
+test('follow HTTP through a Python generator into an imported service and back to a Vite parser',()=>{
+ const files={
+  'vite.config.js':'"@": path.resolve(import.meta.dirname, "web", "src"),',
+  'web/src/page.js':"import {decode} from '@/stream'; async function send(){const r=await fetch('/events',{method:'POST'});return decode(r)}",
+  'web/src/stream.js':'export function decode(r){return r.body}',
+  'api.py':'@app.post("/events")\nasync def events():\n    from services import data\n    def gen():\n        yield data.read()\n    return gen()',
+  'services/data.py':'def read(): return 42'
+ }
+ const idx=Object.fromEntries(Object.keys(files).map(p=>[p,dependencies(analyze(p,files[p]),files)]))
+ const [route]=sourceFlow(files,idx).routes
+ assert.equal(route.caller.calls[0].callee.node.path,'web/src/stream.js')
+ const gen=route.callee.calls[0].callee
+ assert.equal(gen.outputs[0].kind,'yield')
+ assert.equal(gen.calls[0].callee.node.path,'services/data.py')
+ assert.equal(gen.calls[0].callee.incoming[0].caller,gen)
+})
+test('bare yield is legal, malformed syntax still produces a warning',()=>{
+ for(const tail of ['\n','\r\n',' # pause\n'])assert.equal(analyze('gen.py','def gen():\n    yield'+tail).warning,undefined)
+ assert.ok(analyze('bad.py','def gen():\n    yield (\n').warning)
+})
