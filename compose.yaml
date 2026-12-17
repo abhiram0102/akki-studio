@@ -1,0 +1,28 @@
+services:
+  studio:
+    build: .
+    ports: ["127.0.0.1:8787:8000"]
+    networks: [default, sandbox]
+    environment:
+      MODEL_URL: ${MODEL_URL:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_KEY: ${MODEL_KEY:-}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [python-studio]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+  python-studio:
+    build: ./worker
+    networks: [sandbox]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, DAC_OVERRIDE, KILL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    mem_limit: 768m
+    cpus: 2
+    pids_limit: 64
+networks:
+  sandbox:
+    internal: true

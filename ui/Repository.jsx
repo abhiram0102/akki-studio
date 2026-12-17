@@ -1,0 +1,310 @@
+import {Requests,useShelf} from './Session.jsx'
+import TraceView from './TraceView.jsx'
+import DependencyMap from './DependencyMap.jsx'
+import React,{useState,useMemo,useRef,useEffect} from 'react'
+import CM from '@uiw/react-codemirror'
+import {python} from '@codemirror/lang-python'
+import {oneDark} from '@codemirror/theme-one-dark'
+import {createPatch} from 'diff'
+import {api,gemma} from './api.mjs'
+import {analyze,dependencies,flatten,pack,readRepo,raw,decode,encodeProject,validate,moduleName,renamePlan} from './repository.mjs'
+import './repository.css'
+
+const extensions=[python()]
+function download(name,data){
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([data]))
+ link.download=name
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+const identity=n=>[n.path,n.kind,n.from,n.name].join(':')
+function tree(index,query,artifacts){
+ const root={children:[]},dirs=new Map()
+ for(const node of Object.values(index)){
+  const path=node.path
+  if(artifacts&&node.kind!=='binary'&&/\.(py|[cm]?[jt]sx?)$/i.test(path))continue
+  if(query&&!path.toLowerCase().includes(query)&&!flatten(node).some(n=>n.name.toLowerCase().includes(query)))continue
+  let parent=root,dir=''
+  for(const name of path.split('/').slice(0,-1)){
+   dir+=name+'/'
+   if(!dirs.has(dir)){
+    const folder={name,kind:'folder',path:dir,children:[]}
+    dirs.set(dir,folder);parent.children.push(folder)
+   }
+   parent=dirs.get(dir)
+  }
+  parent.children.push(node)
+ }
+ return root.children
+}
+function Branch({items,ctx,depth=0}){
+ const [max,limit]=useState(80)
+ return <div className="branch">{items.slice(0,Math.max(max,items.findIndex(n=>identity(n)===ctx.active)+1)).map(n=>{
+  const id=identity(n),open=ctx.open.has(id)||!!ctx.query&&n.kind==='folder'
+  const children=ctx.detail?n.children:n.children.filter(x=>['file','folder','binary','class','function','import'].includes(x.kind))
+  const canExpand=!!children.length
+  const target=n.target&&ctx.index[n.target]
+  const dest=target&&(n.kind==='import'?target:flatten(target).find(x=>x.kind==='function'&&x.name===n.symbol))
+  return <div key={id} className={'twig '+n.kind}>
+    <div className={'vertex '+(ctx.active===id?'chosen':'')}>
+    <button aria-expanded={canExpand?open:undefined} title={n.signature||n.name} onClick={()=>ctx.visit(n,true)}>
+    <i>{canExpand?open?'−':'+':'·'}</i><strong>{n.name}</strong>
+    <small>{n.kind==='folder'?children.length+' items':n.kind+(n.line>1?' · '+n.line:'')}</small></button>
+    {dest&&<button className="jump" title={'Open '+dest.path} onClick={()=>ctx.visit(dest,false)}>↗ {dest.path.split('/').pop()}</button>}
+    </div>
+    {open&&canExpand&&depth<60&&<Branch items={children} ctx={ctx} depth={depth+1}/>}
+   </div>
+ })}{items.length>max&&<button onClick={()=>limit(max+80)}>Show more · {items.length-max} remaining</button>}</div>
+}
+function Binary({path,data}){
+ const url=useMemo(()=>URL.createObjectURL(new Blob([data])),[data])
+ useEffect(()=>()=>URL.revokeObjectURL(url),[url])
+ return <div className="binaryPreview"><b>{path}</b><p>{data.length.toLocaleString()} bytes</p>
+ {/\.(png|gif|webp|jpe?g|bmp|ico)$/i.test(path)&&<img src={url} alt={path}/>}
+ <p>First {Math.min(128,data.length)} bytes</p>
+ <pre>{Array.from(data.slice(0,128),(n,i)=>(i&&i%16===0?'\n':'')+n.toString(16).padStart(2,'0')).join(' ')}</pre></div>
+}
+
+export default function Repository({initial,studioFiles,name,back,apply,visible}){
+ const shelf=useShelf()
+ const [requests,capture]=useState(false),[layout,arrange]=useState({}),[draftGraph,stash]=useState(null)
+ const [tracing,trace]=useState(false)
+ const manifest='.akki/artifact-links.json'
+ const [expanded,toggle]=useState(new Set()),[base,basePath]=useState('')
+ const [files,set]=useState(initial),[path,select]=useState(Object.keys(initial)[0]),[label,title]=useState(name)
+ const [open,expand]=useState(new Set()),[active,pick]=useState(''),[query,search]=useState(''),[detail,level]=useState(true),[assets,filter]=useState(false)
+ const [input,edit]=useState('{}'),[steps,queue]=useState([]),[log,print]=useState('Select a Python file or function to run. Add functions in order to pass each result to the next.')
+ const [busy,wait]=useState(false),[modal,dialog]=useState(''),[value,type]=useState(''),[proposal,preview]=useState(null),[previous,undo]=useState(null)
+ const [links,bind]=useState({}),[owner,focus]=useState(''),[dirty,mark]=useState(false)
+ const folder=useRef(),upload=useRef(),add=useRef(),replace=useRef(),editor=useRef(),cache=useRef(new Map()),pending=useRef()
+ useEffect(()=>{const leave=e=>{if(dirty){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave)},[dirty])
+ const index=useMemo(()=>{
+  const result=Object.create(null),next=new Map()
+  for(const p of Object.keys(files).sort()){
+   const old=cache.current.get(p)
+   const root=old&&old.data===files[p]?old.root:analyze(p,files[p])
+   next.set(p,{root,data:files[p]})
+   result[p]=dependencies(root,files)
+  }
+  cache.current=next
+  return result
+ },[files])
+ const roots=useMemo(()=>[...new Set(Object.keys(index).flatMap(k=>k.split('/').slice(0,-1).map((_,i)=>k.split('/').slice(0,i+1).join('/')+'/')))], [index])
+ const items=useMemo(()=>tree(index,query.toLowerCase(),assets),[index,query,assets])
+ const root=index[path],data=files[path],binary=typeof data!=='string'
+ const node=useMemo(()=>root&&flatten(root).find(n=>identity(n)===active)||root,[root,active])
+ const fn=node?.kind==='function'&&node.qual&&path.endsWith('.py')?node:null
+ const linked=links[owner]||[]
+ function visit(n,toggle){
+  const id=identity(n),next=new Set(open)
+  if(toggle&&next.has(id))next.delete(id);else next.add(id)
+  if(!toggle){
+   search('');filter(false);level(true)
+   let dir=''
+   for(const bit of n.path.split('/').slice(0,-1)){dir+=bit+'/';next.add(identity({kind:'folder',name:bit,path:dir}))}
+   for(const item of flatten(index[n.path]))if(item.from<=n.from&&item.to>=n.to)next.add(identity(item))
+  }
+  expand(next)
+  if(n.kind==='folder'){pick(id);return}
+  select(n.path);pick(id)
+  if(!assets&&n.kind==='file')focus('')
+  if(n.kind==='function')focus(n.path+':'+(n.qual||n.name))
+  pending.current=n
+ }
+ useEffect(()=>{
+  const n=pending.current
+  if(!n||binary||!visible)return
+  pending.current=null
+  const frame=requestAnimationFrame(()=>{
+   document.querySelector('.repo .vertex.chosen')?.scrollIntoView({block:'nearest',inline:'nearest'})
+   const v=editor.current
+   if(!v)return
+   const start=v.state.doc.line(Math.min(n.line,v.state.doc.lines)).from
+   const delta=data.slice(0,n.from).split('\n').pop().length
+   const anchor=Math.min(start+delta,v.state.doc.length)
+   v.dispatch({selection:{anchor,head:n.kind==='file'?0:Math.min(v.state.doc.length,anchor+data.slice(n.from,n.to).replaceAll('\r\n','\n').length)},scrollIntoView:true})
+  })
+  return()=>cancelAnimationFrame(frame)
+ },[path,active,open,visible])
+ function saveGraph(g=draftGraph){
+  stash(g)
+  return shelf.save({files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
+ }
+ async function reopen(id){
+  const snap=await shelf.read(id)
+  commit(snap.files,snap.path);title(snap.label);bind(snap.links);edit(snap.input);basePath(snap.base)
+  arrange(snap.layout);toggle(new Set(snap.expanded));stash(snap.graph);trace(!!snap.graph)
+  expand(new Set());queryReset();queue([]);mark(false);shelf.say('Opened saved graph')
+ }
+ function queryReset(){search('');filter(false);focus('');pick('');level(false)}
+ function commit(next,p=path){
+  undo({files,path,links,label,steps,layout,draftGraph,base});if(next!==files&&draftGraph&&Object.keys(next).length!==Object.keys(files).length)stash(null);shelf.say('');mark(true);set(next);select(p);preview(null)
+ }
+ function restore(){
+  basePath(previous.base);arrange(previous.layout);stash(previous.draftGraph);set(previous.files);select(previous.path);bind(previous.links);title(previous.label);queue(previous.steps);pick('');focus('');undo(null);mark(true)
+ }
+ async function job(action){
+  wait(true)
+  try{await action()}catch(e){print("Error: "+e.message)}finally{wait(false)}
+ }
+ function importFiles(e,mode){
+  const list=Array.from(e.target.files);e.target.value=''
+  if(!list.length)return
+  job(async()=>{
+   if(mode==='replace'){
+    if(list[0].size>134217728)throw Error('Maximum file size is 128 MiB.')
+    commit({...files,[path]:decode(new Uint8Array(await list[0].arrayBuffer()))});return
+   }
+   const incoming=await readRepo(list,mode==='folder')
+   let associations={}
+   if(mode!=='add'&&typeof incoming[manifest]==='string'){
+    try{
+     const meta=JSON.parse(incoming[manifest])
+     if(meta.format==='akki-links-v1'&&Object.keys(incoming).length>1){
+      associations=Object.fromEntries(Object.entries(meta.links).filter(([k,a])=>Array.isArray(a)&&k.includes(':')).map(([k,a])=>[k,a.filter(p=>typeof p==='string'&&p!==manifest&&Object.hasOwn(incoming,p))]))
+      delete incoming[manifest]
+     }
+    }catch{/* preserve foreign manifests as regular files */}
+   }
+   const keys=Object.keys(incoming)
+   if(mode==='add'){
+    if(keys.some(k=>Object.hasOwn(files,k)))throw Error('File already exists. Select the file and use Replace.')
+    commit({...files,...incoming},keys[0])
+   }else{
+    commit(incoming,keys.find(k=>k.endsWith('.py'))||keys[0])
+    title(mode==='folder'?list[0].webkitRelativePath.split('/')[0]:list[0].name.replace(/\.zip$/i,''))
+    bind(associations);stash(null);arrange({});focus('');queue([]);basePath('');toggle(new Set());expand(new Set());search('');filter(false)
+   }
+   pick('');print('Imported '+keys.length+' files. Use Undo to restore the previous snapshot.')
+  })
+ }
+ function exportRepo(){
+  const contents={...files}
+  if(Object.values(links).some(a=>a.length)){
+   if(Object.hasOwn(files,manifest))throw Error('Move '+manifest+' before exporting links.')
+   contents[manifest]=JSON.stringify({format:'akki-links-v1',links},null,2)
+  }
+  download(label+'.zip',pack(contents))
+  mark(false)
+ }
+ function run(mode,targets=[],selection=false){
+  job(async()=>{
+   const project=Object.fromEntries(Object.entries(files).filter(([p])=>p.startsWith(base)).map(([p,v])=>[p.slice(base.length),v]))
+   let module=path.slice(base.length)
+   if(mode==='script'&&!path.startsWith(base))throw Error('Choose a file under the execution root.')
+   if(selection){
+    const v=editor.current
+    const range=v.state.selection.main
+    if(range.empty)throw Error('Select Python statements in the editor or click a statement in LLD.')
+    const source=v.state.sliceDoc(range.from,range.to)
+    const indent=v.state.doc.lineAt(range.from).text.match(/^\s*/)[0]
+    module='_studio_selection.py'
+    while(Object.hasOwn(project,module))module='_'+module
+    project[module]='import json,sys\nstate=json.load(sys.stdin)\n'+source.split('\n').map(line=>line.startsWith(indent)?line.slice(indent.length):line).join('\n')+'\nprint(json.dumps(state, default=str))'
+   }
+   const payload=encodeProject(project)
+   const r=await api('python-studio','POST',{...payload,mode,module:mode==='suite'?'':module,steps:targets,input:mode==='suite'?{}:JSON.parse(input)})
+   print((r.ok?'PASS':'FAIL')+' · '+r.ms+' ms\n'+r.log)
+  })
+ }
+ function ask(mode){print("");type('');dialog(mode)}
+ function submit(e){
+  e.preventDefault()
+  job(async()=>{
+   if(modal==='New file'){
+    validate(value)
+    if(Object.hasOwn(files,value))throw Error('Path already exists')
+    commit({...files,[value]:''},value);pick('')
+   }else if(modal==='Remove'){
+    const next={...files};delete next[path]
+    commit(next,Object.keys(next)[0]);pick('')
+    bind(Object.fromEntries(Object.entries(links).map(([key,paths])=>[key,paths.filter(p=>p!==path)])))
+   }else if(modal==='Rename function'){
+    preview(renamePlan(index,files,fn,value))
+   }else if(modal==='Gemma edit'){
+    const source=data.slice(node.from,node.to)
+    const result=await gemma('Return only the updated Python function without Markdown. Preserve indentation. '+value+'\n'+source,new AbortController().signal)
+    const code=result.replace(/^`{3}(python|py)?\s*|\s*`{3}$/g,'').trimEnd()
+    preview({[path]:data.slice(0,node.from)+code+data.slice(node.to)})
+   }
+   dialog('')
+  })
+ }
+ const ctx={open,active,visit,index,detail,query}
+ const currentStep=fn&&path.startsWith(base)?[moduleName(path.slice(base.length)),fn.qual]:null
+ function accept(){
+  commit({...files,...proposal});pick('');queue([])
+  if(fn&&proposal[path]){
+   const renamed=flatten(analyze(path,proposal[path])).find(n=>n.kind==='function'&&n.from===fn.from)
+   if(renamed&&renamed.qual!==fn.qual){
+    const before=path+':'+fn.qual,after=path+':'+renamed.qual
+    const next={...links,[after]:links[before]||[]};delete next[before]
+    bind(next);focus(after)
+   }
+  }
+ }
+ const compatible=Object.keys(files).length<=48&&Object.keys(files).every(k=>/^[a-zA-Z_]\w{0,60}\.(py|json|txt|csv|md|yaml|yml|xml|tsv|sql|toml|jsonl)$/.test(k)&&typeof files[k]==='string')&&Object.values(files).join('').length<=150000
+ return <main className="repo" style={visible?{}:{display:'none'}}>
+ {requests&&<Requests close={()=>capture(false)}/>}
+ {tracing&&<TraceView applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
+ <header><button onClick={back}>‹ Studio</button><b>Repository</b><button onClick={()=>capture(true)}>App requests</button>
+ <button disabled={busy} onClick={()=>saveGraph()}>Save graph</button>
+ <select aria-label="Saved graphs" value="" disabled={busy} onChange={e=>{const id=e.target.value;if(id)job(()=>reopen(id))}}><option value="">Saved graphs ({shelf.saved.length})</option>{[...shelf.saved].reverse().map(k=><option key={k}>{k}</option>)}</select><button className="primary" disabled={busy} onClick={()=>trace(true)}>Execution graph</button><input aria-label="Repository name" value={label} onChange={e=>title(e.target.value)}/>
+ {studioFiles!==initial&&studioFiles!==files&&<button disabled={busy} onClick={()=>{commit(studioFiles,Object.keys(studioFiles)[0]);focus('');pick('');bind({});queue([]);basePath('')}}>Load Studio draft</button>}
+ <button disabled={busy} onClick={()=>folder.current.click()}>Open folder</button>
+ <button disabled={busy} onClick={()=>upload.current.click()}>Open ZIP / files</button>
+ <button disabled={busy||!previous} onClick={restore}>Undo</button>
+ {apply&&compatible&&<button disabled={busy} onClick={()=>{if(apply(files,label)!==false)back()}}>Apply to Studio</button>}
+ <button className="primary" disabled={busy} onClick={()=>job(exportRepo)}>Export ZIP</button>
+ <input hidden type="file" multiple webkitdirectory="" ref={folder} onChange={e=>importFiles(e,'folder')}/>
+ <input hidden type="file" multiple ref={upload} onChange={e=>importFiles(e,'open')}/>
+ <input hidden type="file" multiple ref={add} onChange={e=>importFiles(e,'add')}/>
+ <input hidden type="file" ref={replace} onChange={e=>importFiles(e,'replace')}/>
+ </header>
+ <section>
+ <article><nav><button className={!detail&&!assets?'tab':''} onClick={()=>{level(false);filter(false)}}>HLD</button>
+ <button className={detail&&!assets?'tab':''} onClick={()=>{level(true);filter(false)}}>LLD</button>
+ <button className={assets?'tab':''} onClick={()=>filter(!assets)}>Artifacts</button>
+ <span>{Object.keys(files).length} files</span></nav>
+ <nav><input type="search" aria-label="Search repository" placeholder="Find a path or symbol" value={query} onChange={e=>search(e.target.value)}/>
+ <button onClick={()=>{expand(new Set());toggle(new Set())}}>Collapse</button><button onClick={()=>ask('New file')}>+ File</button><button disabled={busy} onClick={()=>add.current.click()}>Upload</button></nav>
+ {!detail&&!assets?<DependencyMap layoutPositions={layout} arrange={arrange} items={items} index={index} links={links} active={path} visit={visit} expanded={expanded} toggle={p=>toggle(new Set([...expanded,p]))}/>:<div className="tree"><Branch items={items} ctx={ctx}/>{!items.length&&<p>No matching files</p>}</div>}
+ <footer>{assets?'Choose a file to preview, replace or link.':detail?'Expand a function to inspect its logic. ↗ follows a reference.':'Click a folder to expand it or a file to open its LLD.'}</footer>
+ </article>
+ <article>
+ <nav><strong title={path}>{path}</strong><span/>
+ <button onClick={()=>download(path.split('/').pop(),raw(data))}>Download</button>
+ <button disabled={busy} onClick={()=>replace.current.click()}>Replace</button>
+ <button disabled={busy||Object.keys(files).length===1} onClick={()=>ask('Remove')}>Remove</button></nav>
+ <nav>
+ {currentStep&&<><button onClick={()=>run('pipeline',[currentStep])} disabled={busy}>Run function</button>
+ <button onClick={()=>{stash(null);trace(true)}}>Trace calls</button><button onClick={()=>queue([...steps,currentStep])}>+ Path</button>
+ {!fn.qual.includes('.')&&<button onClick={()=>ask('Rename function')}>Rename</button>}
+ <button onClick={()=>ask('Gemma edit')}>Gemma edit</button></>}
+ {!binary&&path.endsWith('.py')&&<button disabled={busy} onClick={()=>run('script')}>Run file</button>}
+ {!binary&&path.endsWith('.py')&&<button disabled={busy} title="Runs selected statements in a fresh script with JSON input as state" onClick={()=>run('script',[],true)}>Run selection</button>}
+ {owner&&assets&&items.length>0&&!/\.(py|[cm]?[jt]sx?)$/i.test(path)&&<button onClick={()=>{mark(true);bind({...links,[owner]:linked.includes(path)?linked.filter(p=>p!==path):[...linked,path]})}}>{linked.includes(path)?'Unlink':'Link'} · {owner}</button>}
+ {node?.kind!=='file'&&<small>{node?.signature||node?.name}</small>}
+ {node?.kind==='file'&&<small>{root.refs.length} local imports · {flatten(root).filter(n=>n.kind==='function').length} functions</small>}
+ </nav>
+ {root.warning&&<div className="warning">{root.warning}</div>}
+ {linked.length>0&&<nav>Linked to {owner}{linked.map(f=><button key={f} onClick={()=>visit(index[f],false)}>{f}</button>)}</nav>}
+ {binary?<Binary path={path} data={data}/>:<div className="code"><CM key={path} theme={oneDark} height="100%" extensions={path.endsWith('.py')?extensions:[]} value={data} editable={!busy&&!proposal}
+ onCreateEditor={v=>editor.current=v} onChange={v=>{if(v!==data)commit({...files,[path]:data.includes('\r\n')?v.replaceAll('\n','\r\n'):v})}}/></div>}
+ <footer>{shelf.notice||(dirty?'Draft · save or export':'Repository snapshot')}<span>Local browsing · runs send project files to the sandbox</span></footer>
+ </article>
+ </section>
+ <article><nav><b>Execution</b>{roots.length>0&&<select aria-label="Execution root" style={{maxWidth:150}} value={base} onChange={e=>{stash(null);basePath(e.target.value);queue([])}}><option value="">Repo root</option>{roots.map(p=><option key={p}>{p}</option>)}</select>}<input aria-label="Repository JSON input" value={input} onChange={e=>edit(e.target.value)}/>
+ <button disabled={busy||!steps.length} onClick={()=>run('pipeline',steps)}>Run path</button>
+ <button disabled={busy} onClick={()=>run('suite')}>Test repository</button></nav>
+ {steps.length>0&&<nav>{steps.map(([mod,fn],i)=><React.Fragment key={i}>{i?'→':''}<button title="Remove from path" onClick={()=>queue(steps.filter((_,j)=>j!==i))}>{mod}.{fn} ×</button></React.Fragment>)}<button onClick={()=>queue([])}>Clear</button></nav>}
+ <pre>{busy?'Working…':log}</pre></article>
+ {modal&&<div className="shade"><form onSubmit={submit}><b>{modal}</b>{log.startsWith('Error:')&&<p>{log}</p>}
+ {modal==='Remove'?<p>Remove {path} from this snapshot?</p>:<input required autoFocus aria-label={modal} value={value} placeholder={modal==='New file'?'src/helpers.py':modal==='Rename function'?'New identifier':'Describe your change'} onChange={e=>type(e.target.value)}/>}
+ <small>{modal==='Rename function'?'Review direct imports and calls. Dynamic references and shadowing require manual checks.':modal==='Gemma edit'?'Sends the selected function to your configured Gemma model.':''}</small>
+ <footer><button type="button" onClick={()=>dialog('')}>Cancel</button><button disabled={busy} className="primary">{modal==='Remove'?'Remove file':'Continue'}</button></footer></form></div>}
+ {proposal&&<div className="shade"><div className="review"><b>Review changes</b><pre>{Object.entries(proposal).map(([k,v])=>createPatch(k,files[k],v)).join('\n')}</pre>
+ <footer><button onClick={()=>preview(null)}>Discard</button><button className="primary" onClick={accept}>Apply changes</button></footer></div></div>}
+ </main>
+}
