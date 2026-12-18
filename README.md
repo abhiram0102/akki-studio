@@ -1,59 +1,177 @@
+[![AKKI Studio · Follow the code. Diagram of main.py importing the Python execution and request tracing modules.](docs/studio-map.svg)](#try-studio-on-itself)
+
 # AKKI Studio
 
-Inspect a local repository, follow calls across files and replay Python execution with inputs, returns and line visits. Explore Python and JavaScript/TypeScript structure in the browser. Use the optional model assistant to examine a function and review proposed edits.
+**Explore a codebase visually, then step through what actually ran.** Open a local folder or ZIP, follow calls into source, and replay Python functions with their inputs and return values. You can edit and test a draft without changing the original checkout.
+
+[**Run locally**](#run-locally) · [**Try two hands-on exercises**](#try-studio-on-itself) · [**Choose a workflow**](#developer-workflows) · [**Configure Ask AI**](#ask-ai) · [**Technical guide**](REPOSITORY.md)
+
+> **What works today** · Python supports source exploration, execution, replay and pytest. JavaScript and TypeScript support static exploration. Other text files open in the editor. No model or Studio account is required for local exploration and execution.
 
 ## Run locally
 
-Install Docker with Compose, then run
+Install Docker with Compose. From the directory containing [compose.yaml](compose.yaml), run
+
+```sh
+docker compose up --build
+```
+
+[**Open Studio on localhost:8787 →**](http://localhost:8787) &nbsp; · &nbsp; Stop with `docker compose down`.
+
+<details>
+<summary><strong>Need a checkout first?</strong></summary>
 
 ```sh
 git clone https://github.com/abhiram0102/akki-studio.git
 cd akki-studio
-docker compose up --build
 ```
 
-Open [localhost:8787](http://localhost:8787). The UI starts with an editable Python file. Choose **Open folder** or **Open ZIP / files** for an existing codebase. Stop with `docker compose down`.
+Use the README from the same revision as your checkout. The walkthrough below describes the redesigned workspace. Earlier versions call **Map** and **Files** HLD and LLD.
 
-1. Use **HLD** to follow imports or **LLD** to expand functions and statements. Click a symbol to select the corresponding source.
-2. Open **Execution graph**, choose an importable function, enter JSON, and press **Run selected**. Use an array for positional arguments or an object for one dictionary argument.
-3. **Wire branches** lets you construct a directed acyclic graph. Drag nodes to position them, connect ports and click wires to remove them. Joins receive positional arguments in wire order. Parallel mode uses up to four threads in one Python process. Independent tasks can overlap, but the GIL can limit CPU-bound speedups. Use sequential mode for code with shared mutable state.
-4. **Save graph** stores the complete working snapshot, including binaries, inputs and positions in IndexedDB on this browser and origin. Reopen it through **Saved graphs**. Export ZIP for source changes. ZIP export does not include the execution layout or recorded values.
+</details>
 
-### Model configuration
+## Try Studio on itself
 
-The assistant is optional. Set `MODEL_URL` to an OpenAI-compatible chat completions endpoint and `MODEL_NAME` to a model ID. For example, with a local Ollama server reachable from Docker and a model already installed, set these variables in an untracked `.env` next to compose.yaml.
+### 1. Find where a request goes
 
-```
+Choose **Explore Studio’s source** on the home page. It opens three real API files bundled with Studio. The diagram above shows their imports.
+
+1. In **Map**, select the connection from `main.py` to `python_studio.py`. Inspect the source evidence for the import.
+2. Open `main.py` and find `install_python(app, local_client)`. Follow the definition into `python_studio.py`.
+3. Find the route that handles Python execution. Where does Studio reject an oversized project?
+
+<details>
+<summary><strong>Reveal the answer and compare with the source</strong></summary>
+
+[main.py](api/main.py) registers the routes. Inside [install_python](api/python_studio.py), the handler for `POST /api/protected/python-studio` checks the file count and encoded size before forwarding a run to the worker. Exceeding either limit returns HTTP 413.
+
+The other branch leads to [request_trace.py](api/request_trace.py), which instruments application requests. Both imports are visible at startup. An import alone cannot tell you which handler processed a particular request.
+
+</details>
+
+### 2. Replay a function with two inputs
+
+Studio limits how much data appears in a trace. Use its [actual value formatter](worker/trace_job.py) to see how that works. This exercise needs only the Python worker.
+
+1. Return home and choose **Open ZIP or files**. Select `worker/trace_job.py` from your checkout. Save any current draft before switching.
+2. Open **Execution graph** → **Choose entry** and select `bounded`. Keep **Code calls** selected.
+3. Paste the first input below into **Input**, click **Run selected**, then inspect **Values** and **Source**. Repeat with the second input.
+
+| Input to paste | What changed? |
+| --- | --- |
+| `[[1, 2, 3], 20]` | The serialized list fits the limit. |
+| `[[1, 2, 3], 5]` | Only the first five characters fit. Can you predict the return type? |
+
+<details>
+<summary><strong>Reveal both results</strong></summary>
+
+The first call returns the list `[1, 2, 3]`. The second returns the **string** `"[1, 2…"`. The outer array supplies two positional arguments, the list and the character limit. Step through `bounded` to see where it switches from the original snapshot to a shortened string.
+
+Try changing the limit to `9`. The serialized list fits exactly. The function uses `<=`, so it returns a list again.
+
+</details>
+
+## Developer workflows
+
+| When you need to… | Start here | What to look for |
+| --- | --- | --- |
+| Understand an unfamiliar service | **Map → Files** | Expand a folder, inspect a connection and jump to a definition. |
+| Track a UI action into an API | **Flow → Requests** | Compare a static route match with an observed HTTP request. |
+| Debug a surprising return value | **Execution graph → Values** | Step through calls, arguments, exceptions and executed lines. |
+| Refactor a Python function | **Files → Ask AI → Test repository** | Inspect callers, review a diff and run pytest against the draft. |
+| Compare independent processing steps | **Wire branches → Parallel** | Feed the same input to multiple roots and inspect each result. |
+| Keep a fixture with its consumer | **Artifacts → Save graph** | Link the file to a function and preserve the association. |
+
+<details>
+<summary><strong>Full-stack debugging · Did this button actually hit that endpoint?</strong></summary>
+
+Use **Flow** to follow supported JavaScript, TypeScript and Python calls, arguments, return expressions and HTTP method/path matches. Dynamic URLs, aliases and ambiguous routes can leave gaps.
+
+For runtime evidence, instrument a local FastAPI app with [the middleware](api/request_trace.py), load [requests.js](ui/requests.js) before its frontend bundle and serve Studio and the app through the same origin. Open **Requests**, enable capture and reproduce the action in another tab.
+
+Compare route template, handler, response status and browser/server timing. Click a matched event to inspect source. Capture covers instrumented same-origin fetch and XMLHttpRequest traffic under `/api/` and expires after ten minutes. It excludes bodies, credentials and query strings.
+
+For local profiling, pass a trusted application source directory to `install_request_trace(app, root=...)`. Without a root, only HTTP timing is reported. Each report includes at most 256 events from the event-loop thread. Database internals, thread pools, other processes and external services are outside its scope. Reports are single-use and expire after 120 seconds. Profiling adds overhead. Keep it off production servers.
+
+</details>
+
+<details>
+<summary><strong>Python execution · Which branches will run?</strong></summary>
+
+In **Code calls**, dashed paths indicate possible calls. Solid paths show calls observed during execution. Select independent entries with **+ Add function**. The code determines which dependencies run, even if you leave those dependencies unselected. Use **Neighbors** to explore beyond the focused view.
+
+In **Wire branches**, connect selected functions into an acyclic graph. Each root receives the input. A JSON object supplies one dictionary argument and an array supplies positional arguments. A join receives results in wire creation order. Click a wire to remove it.
+
+**Parallel** uses up to four threads in one Python process. Branches may share mutable objects. Prefer sequential execution for shared state. The Python GIL can limit CPU-bound speedups.
+
+</details>
+
+<details>
+<summary><strong>Editing and testing · How do I keep my work?</strong></summary>
+
+Choose **Open folder** for a checkout. **Source files only for folders** skips dependencies, build output and binaries. Leave it unchecked if your tests need binary fixtures.
+
+Select a symbol in **Files**, edit its source, then choose the execution root containing your importable packages. **Test repository** runs pytest in the worker. If imports fail, add the required dependencies to [worker/Dockerfile](worker/Dockerfile) and rebuild. The worker has no network access during runs.
+
+| Action | What survives |
+| --- | --- |
+| **Save graph** | A snapshot including files, binaries, inputs, positions and wiring. Reopen through **Saved graphs** in the same browser profile and origin. Clearing browser storage removes it. |
+| **Export ZIP** | Edited files, binary assets and manual artifact links. Execution layout, captured values and Git metadata stay out of the archive. |
+
+Review exported files before merging them into your checkout. [See import, execution and replay limits.](REPOSITORY.md)
+
+</details>
+
+## Ask AI
+
+**Start with a specific question.** Select a Python function, open **Ask AI** and expand **Context & sources**. Inspect the preview and adjust the budget before sending. File mode shares the beginning of the file. Function mode uses the call graph.
+
+> Try this on `bounded` after the replay exercise
+>
+> “Which inputs make this function return a different type? Cite the condition and propose a boundary test.”
+
+Choose **Propose edit** for a function change. Review the diff, then **Discard** or **Apply to draft**. Run the tests before exporting.
+
+<details>
+<summary><strong>Connect a local model or compatible provider</strong></summary>
+
+Set these variables in an untracked `.env` beside `compose.yaml`. This example assumes Ollama is reachable from Docker and `gemma3:4b` is already installed. Substitute the model ID served by your own OpenAI-compatible chat completions endpoint.
+
+```dotenv
 MODEL_URL=http://host.docker.internal:11434/v1/chat/completions
 MODEL_NAME=gemma3:4b
 ```
 
-If your provider needs authentication, set `MODEL_KEY` in your environment. Recreate the Studio service after changing settings. Requests may include code for the selected function and neighboring symbols. Runtime values are opt-in. Review the diff and run tests before saving changes.
+If authentication is required, supply `MODEL_KEY` through your environment. Recreate the service with `docker compose up -d --force-recreate studio`. Keep credentials out of imported folders and version control.
 
-### Frontend and API tracing
+</details>
 
-**App requests** listens for instrumented same-origin fetch and XMLHttpRequest traffic under /api/ from another tab. For a FastAPI app, install the middleware in api/request_trace.py, serve ui/requests.js before your app bundle, and reverse-proxy Studio and your app under the same origin. The capture switch expires after ten minutes. It records the route template, handler, browser and server timings and response status, excluding request bodies, credentials and query strings. Pass a trusted application source directory as `install_request_trace(app, root=...)` to enable local development profiling for same-origin localhost requests. With no root only HTTP timing is reported. The event list includes calls, coroutine suspension and resumption, return types, bytes and chunks. Click a matched event to open its source. Profiling adds overhead. Each report contains at most 256 events from the event-loop thread. Database internals, thread pools, other processes and external services are outside this scope. Workers use a private temporary directory for single-use reports with a 120-second retrieval window. Keep this instrumentation off production servers.
+<details>
+<summary><strong>What does the model receive, and how does the graph affect token use?</strong></summary>
 
-### Explore a repository
+For Python questions, Studio starts at the selected function, follows callers and callees up to three hops, ranks names against the question and retains connecting paths. It visits at most 160 functions and sends up to 12 node records per packet.
 
-Open a folder or ZIP. Source only skips dependencies and build outputs on folder imports. Files � LLD opens the tree. HLD groups static references and lets you inspect their evidence. Flow follows supported HTTP method and path matches, call arguments and return expressions across Python and JavaScript/TypeScript files. These matches are candidates. Verify executed calls separately in App requests. Ambiguous routes and dynamic dispatch may be unresolved.
+The default graph budget is **1,400 serialized characters**. Instructions, the question and optional captured values are additional. The model can request another listed function within a four-call limit, so later requests can include source outside the first preview. Edits send the complete selected function under a separate limit.
 
-### Scope and safety
+When the provider reports prompt usage, Studio displays input tokens per call. Compare the sum across calls for the same task. Savings depend on the tokenizer, question and follow-ups. A small packet can omit relevant code.
 
-This is a local development tool for trusted code. Keep the port bound to loopback. No multi-user authentication is provided. The execution container uses resource limits, temporary storage, a restricted user and syscall filtering. Do not run hostile projects or include credentials. Imported files under the execution root are sent to the local API when executing. Model requests go to the provider you configure. Saved projects remain in browser storage until cleared.
+</details>
 
-The Python worker ships with pytest. Add your project's dependencies to worker/Dockerfile and rebuild as needed. JavaScript and TypeScript support is static. Dynamic dispatch, closures, instance methods and source maps have limited support. See [the repository guide](REPOSITORY.md) for trace limits and execution details.
+## Before importing private code
 
-### Development
+Use trusted code and keep the service on loopback. Studio has no multi-user authentication. Browsing happens locally. Running or testing sends the files under the execution root to the local API, including any imported hidden files. The worker uses temporary storage, resource limits, a restricted user and syscall filtering. Keep secrets and sensitive runtime data out of the project.
 
-Use Node 22 and Python 3.12. Run `npm ci`, `npm test`, `npm run build` and `python worker/test_trace.py`. Contributions with a reproducible example and regression test are welcome.
+Model requests go to the provider you configure. Review source before enabling a remote endpoint. Captured values are opt-in.
 
-MIT licensed. See [LICENSE](LICENSE).
+## Contribute
 
-## Graph context for Python questions
+Use Node 22 and Python 3.12. Include a reproducible case and a regression test with a fix.
 
-Select a function in the execution graph and open its assistant. The preview shows the initial graph data before sending. The default graph budget is 1,400 serialized characters. The question, instructions and optional trace excerpt are additional. When the model provider supplies prompt usage, the panel displays its input token count for each call.
+```sh
+npm ci
+npm test
+npm run build
+python worker/test_trace.py
+```
 
-Studio walks up to three hops through callers and callees, ranks names against the question and retains connecting paths. It visits at most 160 functions and sends up to 12 node records. The model can request source for another listed node within a four-call limit. Each request rebuilds a bounded packet from the current selection. A request for another node can send code beyond the initial preview. Inspect your repository for secrets before connecting a remote provider.
-
-Edges describe static calls or explicitly drawn wires. Dynamic dispatch can leave gaps. A partial excerpt may omit relevant logic, so check the original function before relying on a conclusion. Proposed edits use the complete selected function and a separate size limit. Token savings depend on the question, tokenizer and number of follow-up requests.
+[Repository guide](REPOSITORY.md) · [MIT license](LICENSE) · [Back to top](#akki-studio)

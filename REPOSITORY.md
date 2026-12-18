@@ -1,15 +1,15 @@
 # Studio repository view
 
-Choose **Open folder** or **Open ZIP / files** to replace the current browser snapshot. A local Git checkout works like any other folder. Choose **Upload** to add files at the root. Use **+ File** for a new nested path. No import action writes into your original directory.
+Choose **Open folder** or **Open ZIP or files** to replace the current browser snapshot. A local Git checkout works like any other folder. Choose **Upload** to add files at the root. Use **+ File** for a new nested path. No import action writes into your original directory.
 
 **Export ZIP** keeps the edited file contents and paths, including binaries. Manual artifact associations are stored in `.akki/artifact-links.json` when present. Export before closing or switching projects. Repository mode uses a browser snapshot and one undo level. Save graph stores a timestamped snapshot in this browser. Repository export does not preserve permissions, symlinks, empty directories or Git hosting metadata.
 
 ## Navigation and editing
 
-* **HLD** groups folders and draws resolved imports and manually linked artifacts. Expand a folder by clicking it. Click a file to enter **LLD**. Use search or collapse folders if the map exceeds 130 nodes.
-* **LLD** expands a source file into a syntax tree. Click a statement to select its code. Follow the arrow next to a resolved call to open its definition. Edit the highlighted source in the right pane. CodeMirror also supports undo in the active file.
+* **Map** groups folders and draws resolved imports and manually linked artifacts. Expand a folder by clicking it. Click a file to enter **Files**. Use search or collapse folders if the map exceeds 130 nodes.
+* **Files** expands a source file into a syntax tree. Click a statement to select its code. Follow the arrow next to a resolved call to open its definition. Edit the highlighted source in the right pane. CodeMirror also supports undo in the active file.
 * Python and JavaScript/TypeScript have structural views. Other UTF-8 files open as text. Files larger than 1.5 million characters omit syntax analysis. Resolution is static and may miss aliases, dynamically dispatched calls, re-exports and package-specific import paths.
-* Select a top-level Python function and use **Rename**. Review the proposed definition, direct imports and calls for shadowing, indirect references and tests. Gemma edits use only the selected function and request.
+* Select a top-level Python function and use **Rename**. Review the proposed definition, direct imports and calls for shadowing, indirect references and tests. For model-assisted edits, see [Ask AI](README.md#ask-ai).
 * Select a function, open **Artifacts**, select a file, and link it to the function. Links document associations. Python still reads files by path. The binary viewer shows byte counts and hex, plus previews for common image formats.
 
 ## Running code
@@ -25,7 +25,7 @@ Import supports up to 30,000 files and 128 MiB uncompressed. Runs accept up to 1
 
 ## Execution graph
 
-Select a Python function in LLD and click **Trace calls**, or open **Execution graph** and search by name or file. **Choose entry** focuses a call tree. **+ Add function** includes another entry point. Click nodes to toggle selection before running.
+Select a Python function in Files and click **Trace calls**, or open **Execution graph** and search by name or file. **Choose entry** focuses a call tree. **+ Add function** includes another entry point. Click nodes to toggle selection before running.
 
 **Code calls** uses the functions and imports found in the source to draw possible connections. Studio invokes each independent selected entry with the JSON input. Selecting a caller and one of its dependencies runs the caller once. Its own Python branches determine when the dependency executes. Unselected dependencies still execute if the code requires them. Static resolution can miss dynamic dispatch. A solid edge represents a recorded call. Use **Neighbors** for incoming and outgoing connections.
 

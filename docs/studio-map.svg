@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="340" viewBox="0 0 1120 340" role="img" aria-labelledby="title desc">
+  <title id="title">AKKI Studio — Follow the code.</title>
+  <desc id="desc">A diagram of Studio's API at dusk. main.py imports install_python from python_studio.py and install_request_trace from request_trace.py.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#091425"/><stop offset=".6" stop-color="#283651"/><stop offset="1" stop-color="#b17c75"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#ffd099" stop-opacity=".44"/><stop offset="1" stop-color="#faaf91" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1" fill="#bfd8ff" opacity=".18"/></pattern>
+    <clipPath id="frame"><rect width="1120" height="340" rx="20"/></clipPath>
+    <style>
+      text{font-family:Arial,sans-serif;fill:#fff5df}
+      .code{font:16px monospace;fill:#b5c7df}
+      .name{font-size:19px;font-weight:bold}
+    </style>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H1120V340H0Z"/>
+    <rect width="1120" height="340" fill="url(#dots)"/>
+    <circle cx="478" cy="220" r="223" fill="url(#glow)"/>
+    <circle cx="478" cy="220" r="43" fill="#ffda9f"/>
+    <path fill="#4d4b68" d="M0 222L136 196 272 251 332 215 365 228 413 204 471 249 531 214 577 225 686 158 890 266 1120 182V340H0Z"/>
+    <path fill="#293952" d="M0 194L134 267 233 243 333 279 419 251 471 269 596 219 689 261 789 200 902 260 1120 229V340H0Z"/>
+    <path fill="#16283f" d="M0 255L121 242 232 296 310 273 417 304 506 280 630 299 714 264 915 308 1120 219V340H0Z"/>
+    <path fill="#0b192b" d="M0 274L153 309 238 297 458 330 671 296 793 321 976 287 1120 268V340H0Z"/>
+    <path fill="#ffd58d" d="M52 78L73 42 79 52 64 78ZM70 78L82 57 94 78H83L82 74 80 78Z"/>
+    <text x="109" y="70" style="font-size:20px;letter-spacing:4px;font-weight:bold">AKKI STUDIO</text>
+    <text x="50" y="148" style="font:56px Georgia,serif">Follow <tspan style="font-style:italic;fill:#ffda99">the code.</tspan></text>
+    <text x="54" y="190" style="font-size:20px;fill:#dae4f3">From imports to runtime values.</text>
+    <g fill="none" stroke-width="2.5">
+      <path stroke="#beafff" d="M683 156C745 156 707 88 773 88"/>
+      <path stroke="#82ded2" d="M683 184C745 184 707 252 773 252"/>
+    </g>
+    <g fill="#0e2035" stroke-width="1.5">
+      <rect x="530" y="132" width="153" height="76" rx="14" stroke="#ffce8d"/>
+      <rect x="773" y="46" width="305" height="84" rx="14" stroke="#b6a6ff"/>
+      <rect x="773" y="210" width="305" height="84" rx="14" stroke="#80d5c8"/>
+    </g>
+    <circle cx="553" cy="170" r="5" fill="#ffce8d"/>
+    <text class="name" x="570" y="177">main.py</text>
+    <path fill="#beafff" d="M764 81L777 88 764 95Z"/>
+    <path fill="#82ded2" d="M764 245L777 252 764 259Z"/>
+    <text class="name" x="797" y="81">python_studio.py</text>
+    <text class="code" x="797" y="108">install_python()</text>
+    <text class="name" x="797" y="245">request_trace.py</text>
+    <text class="code" x="797" y="272">install_request_trace()</text>
+  </g>
+</svg>
