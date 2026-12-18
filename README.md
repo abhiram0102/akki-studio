@@ -49,3 +49,11 @@ The Python worker ships with pytest. Add your project's dependencies to worker/D
 Use Node 22 and Python 3.12. Run `npm ci`, `npm test`, `npm run build` and `python worker/test_trace.py`. Contributions with a reproducible example and regression test are welcome.
 
 MIT licensed. See [LICENSE](LICENSE).
+
+## Graph context for Python questions
+
+Select a function in the execution graph and open its assistant. The preview shows the initial graph data before sending. The default graph budget is 1,400 serialized characters. The question, instructions and optional trace excerpt are additional. When the model provider supplies prompt usage, the panel displays its input token count for each call.
+
+Studio walks up to three hops through callers and callees, ranks names against the question and retains connecting paths. It visits at most 160 functions and sends up to 12 node records. The model can request source for another listed node within a four-call limit. Each request rebuilds a bounded packet from the current selection. A request for another node can send code beyond the initial preview. Inspect your repository for secrets before connecting a remote provider.
+
+Edges describe static calls or explicitly drawn wires. Dynamic dispatch can leave gaps. A partial excerpt may omit relevant logic, so check the original function before relying on a conclusion. Proposed edits use the complete selected function and a separate size limit. Token savings depend on the question, tokenizer and number of follow-up requests.

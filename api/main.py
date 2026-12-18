@@ -42,7 +42,11 @@ async def assistant(question: Question, request: Request):
                 "model":model,"messages":[{"role":"user","content":question.goal}],
                 "stream":False,"max_tokens":1500})
             r.raise_for_status()
-            return {"answer":r.json()["choices"][0]["message"]["content"]}
+            data = r.json()
+            usage = data.get("usage") or {}
+            count = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+            return {"answer": data["choices"][0]["message"]["content"],
+                    "prompt_tokens": count if type(count) is int and count >= 0 else None}
     except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
         raise HTTPException(502,"Check the configured chat completions endpoint and model.")
 
