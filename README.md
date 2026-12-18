@@ -139,7 +139,11 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 
 **Try a measurable goal.** Ask for a CLI that totals expense CSVs by category using Decimal, rounds final totals half up, rejects non-finite values and prints sorted output. Require tests and try additional inputs yourself.
 
-Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Browser snapshot** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
+**Deep** uses graph neighbors, declared dependencies and excerpts from the original brief. Plan and Build accept up to 160,000 characters at the start of a run. Long briefs are summarized in sections and the original text remains in the checkpoint. Summaries may omit details. Inspect **Project goal**, **Prompt usage by call** and the acceptance checks before approving changes. Deep builds check the proposed contract for inconsistencies before writing new projects. If a revised contract remains disputed, Studio shows the concern and disables automatic deployment. Deep builds run a separate source review after tests. A finding must quote the current code and give a counterexample. Review can trigger repairs and more tests. **Compact** skips this review and extra source retrieval.
+
+The default per-request ceiling is 23,500 characters. Set `MODEL_PROMPT_CHARS` in Compose up to 262,144 only after confirming the endpoint accepts the payload with room for output. The OpenAI-compatible adapter requests `MODEL_OUTPUT_TOKENS` (default 8,192). Paired Studio endpoints control their own output length. Character counts are separate from actual provider token counts.
+
+Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Tested revisions** can restore the last six tested drafts. Restored revisions require fresh verification. **Browser snapshot** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
 
 ### Start from an idea
 
@@ -251,7 +255,7 @@ If authentication is required, supply `MODEL_KEY` through your environment. Recr
 
 For Python questions, Studio starts at the selected function, follows callers and callees up to three hops, ranks names against the question and retains connecting paths. It visits at most 160 functions and sends up to 12 node records per packet.
 
-The default graph budget is **1,400 serialized characters**. Instructions, the question and optional captured values are additional. The model can request another listed function within a four-call limit, so later requests can include source outside the first preview. Edits send the complete selected function under a separate limit.
+The default Ask graph budget is **8,000 serialized characters**. Instructions, the question and optional captured values are additional. The model can request another listed function within a four-call limit, so later requests can include source outside the first preview. Edits send the complete selected function under a separate limit.
 
 When the provider reports prompt usage, Studio displays input tokens per call. Compare the sum across calls for the same task. Savings depend on the tokenizer, question and follow-ups. A small packet can omit relevant code.
 

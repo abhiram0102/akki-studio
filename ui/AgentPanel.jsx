@@ -85,15 +85,15 @@ export function AgentPanel({workspace,files,focus}){
   const controller=new AbortController()
   ctrl.current=controller;wait(true);fail('')
   try{
-   let next=resume?{...run,status:'running',report:'',verified:goal.trim()?false:run.verified,events:goal.trim()?[...run.events,{tool:'user',result:goal}]:run.events}:startRun(mode,goal,focus,session.plan)
-   if(!resume)next={...next,manuals:{...manuals,...session.overrides}}
+   let next=resume?{...run,status:'running',report:'',finishPending:goal.trim()?null:run.finishPending,verified:goal.trim()?false:run.verified,events:goal.trim()?[...run.events,{tool:'user',result:goal}]:run.events}:startRun(mode,goal,focus,session.plan)
+   if(!resume)next={...next,depth:session.depth||"deep",contextLimit:session.contextLimit||23500,manuals:{...manuals,...session.overrides}}
    if(!resume&&session.memory)next={...next,...session.memory}
-   if(delegate&&!next.active&&!next.blueprint)next=assignment(next,delegate,goal||next.goal)
+   if(delegate&&!next.active&&!next.blueprint)next=assignment(next,delegate,(goal||next.goal).slice(0,1500))
    if(!resume&&fresh&&!delegate)next={...next,planning:true,stack:session.stack||"python",reviewPlan:review}
    if(resume&&run.status==='question'&&run.blueprint&&goal.trim()){
     next={...next,planning:true,blueprint:null,reviewPlan:true,plan:[run.plan,run.blueprint.contract,'User decisions: '+goal].filter(Boolean).join('\n')}
    }
-   if(resume&&run.status==='paused'&&goal.trim())next={...next,goal:(run.goal+'\n'+goal).slice(-4000)}
+   if(resume&&run.status==='paused'&&goal.trim())next={...next,goal:(run.specification||run.goal)+'\n'+goal,specification:null,digests:[]}
    if(resume&&run.status==='review'&&goal.trim())next={...next,blueprint:null,preview:null,release:null}
    assign('')
    update({goal:'',run:next})
@@ -106,7 +106,7 @@ export function AgentPanel({workspace,files,focus}){
    }
    for(let attempt=0;attempt<=2;attempt++){
     const draft=await work(next,files,options)
-    if(!auto||!draft.release||!draft.verified||draft.status!=='review')break
+    if(!auto||draft.reviewRisk||!draft.release||!draft.verified||draft.status!=='review')break
     next=await deploy(draft,controller.signal)
     update({run:next})
     if(next.preview)break
@@ -121,10 +121,15 @@ export function AgentPanel({workspace,files,focus}){
  const suite=run?.events.findLast(e=>e.tool==='pytest')
  return <div className="agentDesk">
   <div className="askScene"><Landscape/><h2>{build?'Build':'Plan'} <em>with Studio</em></h2>
-   <p>{build?'Isolated draft · Python checks':'Read-only · Architecture and trade-offs'}</p></div>
+   <p>{build?'Isolated draft · Python and Node checks':'Read-only · Architecture and trade-offs'}</p></div>
   <div className="agentBody">
    <AgentArtifacts run={run} files={files} overrides={session.overrides} change={overrides=>update({overrides})}/>
    {!run&&<p>{build?'Describe the outcome and acceptance criteria. Build can send source excerpts and test output to your model, write draft files and run Python and Node tests automatically. Use trusted code only.':'Start with your idea. The architect can explore source and consult specialists. No edits or execution.'}</p>}
+   {!run&&<><label>Context <select value={session.depth||'deep'} onChange={e=>update({depth:e.target.value})}>
+    <option value="deep">Deep · dependencies and source review</option>
+    <option value="compact">Compact · limited excerpts</option>
+   </select></label>
+   <small>{goal.length.toLocaleString()} / 160,000 brief characters · {(session.contextLimit||23500).toLocaleString()} characters per request. {session.outputLimit?session.outputLimit.toLocaleString()+" output tokens requested.":"Output length is controlled by the provider."} Long briefs use section summaries. Deep builds review generated files after tests and use more calls.</small></>}
    {session.plan&&<details><summary>Selected plan</summary><pre>{session.plan}</pre></details>}
    {run&&<>
     <div className="agentProgress">
@@ -135,15 +140,27 @@ export function AgentPanel({workspace,files,focus}){
     {run.bestSuite&&!busy&&!run.verified&&run.bestSuite.revision!==run.revision&&<details>
      <summary>Best test result / {run.bestSuite.passed} passed at revision {run.bestSuite.revision}</summary>
      <p>Restore the earlier source for review. Studio will rerun verification before release.</p>
-     <button onClick={()=>update({run:{...run,staged:run.bestSuite.staged,revision:run.revision+1,results:null,verified:false,release:null,preview:null,active:null,target:null,issue:'',status:'paused',events:[...run.events,{tool:'restore',result:'Restored r'+run.bestSuite.revision}]}})}>Restore best revision</button>
+     <button onClick={()=>update({run:{...run,staged:run.bestSuite.staged,revision:run.revision+1,results:null,verified:false,finishPending:null,release:null,preview:null,active:null,target:null,issue:'',status:'paused',events:[...run.events,{tool:'restore',result:'Restored r'+run.bestSuite.revision}]}})}>Restore best revision</button>
     </details>}
-    <details><summary>Project goal</summary><strong>{run.goal}</strong></details>
+    {!busy&&run.checkpoints?.length>1&&<details><summary>Tested revisions · {run.checkpoints.length}</summary>
+     <small>Restore a draft for inspection. Verification and deployment must run again.</small>
+     {run.checkpoints.map(c=><button key={c.revision} disabled={c.revision===run.revision} onClick={()=>update({run:{...run,staged:c.staged,revision:run.revision+1,results:null,verified:false,finishPending:null,release:null,preview:null,active:null,target:null,issue:'',report:'',status:'paused',events:[...run.events,{tool:'restore',result:'Restored r'+c.revision}]}})}>Restore r{c.revision} · {c.passed} passed</button>)}
+    </details>}
+    <details><summary>Project goal</summary><strong>{run.specification||run.goal}</strong></details>
     <small>{run.model} {run.metered>0&&(' · '+run.tokens.toLocaleString()+' input tokens reported across '+run.metered+' calls')}</small>
     {run.usage?.length>0&&<details><summary>Prompt usage by call</summary>
-     {run.usage.map(u=><small key={u.call} style={{display:'block'}}>#{u.call} / {u.actor} {u.path} / {u.chars.toLocaleString()} chars {u.tokens!=null?' / '+u.tokens+' input tokens':''}</small>)}
+     {run.usage.map(u=><small key={u.call} style={{display:'block'}}>#{u.call} / {u.actor} {u.path} / {u.chars.toLocaleString()} chars {u.tokens!=null?' / '+u.tokens+' input tokens':''}{u.context?.length>0&&' · '+u.context.map(c=>c.path+(c.partial?' (excerpt)':'')).join(', ')}</small>)}
      <p>Includes instructions, selected context and tool results. Characters are not tokens.</p>
     </details>}
     {run.counts&&<small>Last context · {run.counts.graphChars.toLocaleString()} graph characters · {run.counts.sourceChars.toLocaleString()} source characters indexed</small>}
+    {run.reviewRisk&&<details open><summary>Unresolved contract concern</summary><pre>{run.reviewRisk}</pre></details>}
+    {run.digests?.length>0&&<details><summary>Requirements · {run.digests.length} sections read</summary>
+     {run.digests.map((d,i)=><p key={i}>{i+1}. {d}</p>)}
+    </details>}
+    {run.depth==='deep'&&build&&<details><summary>Independent review · {run.reviewedRevision===run.revision?'complete for this revision':'pending'}</summary>
+     <small>Another pass by the configured model. Review findings still need verification.</small>
+     {run.events.filter(e=>['source audit','contract review'].includes(e.tool)).map((e,i)=><div key={i}><strong>{e.path||'Contract'} · {e.failed?'Finding':'Checked'}</strong><pre>{e.result}</pre></div>)}
+    </details>}
     {run.blueprint&&<div className="filePlan">
      {run.blueprint.journeys?.length>0&&<details open={run.status==='question'||ready}><summary>Acceptance checks / {run.results?.filter(t=>t.status==='passed').length||0} of {run.blueprint.journeys.length} passed</summary>
       {(run.results||run.blueprint.journeys).map(j=><p key={j.test}><b>{j.status||'Planned'}</b> {j.outcome}<br/><small>{j.test}</small></p>)}
@@ -170,7 +187,7 @@ export function AgentPanel({workspace,files,focus}){
     {run.preview?<p><a href={'http://127.0.0.1:'+run.preview.port+'/'} target="_blank" rel="noreferrer">Open local preview</a> / {run.preview.name} / health and home passed at launch</p>:run.release&&<p>Local preview pending.</p>}
     {changed.map(p=><details key={p}><summary>Diff · {p}</summary><pre>{createPatch(p,files[p]||'',run.staged[p])}</pre></details>)}
     {build&&<p>{run.verified?'Tests passed for this draft. Review coverage and deployment requirements.':'No current passing test run.'}</p>}
-    {ready&&!build&&<button className="primary" onClick={()=>update({mode:'Build',memory:persistentMemory(run),plan:run.report,goal:run.goal,run:null})}>Use plan in Build</button>}
+    {ready&&!build&&<button className="primary" onClick={()=>update({mode:'Build',memory:persistentMemory(run),plan:run.report,goal:run.specification||run.goal,run:null})}>Use plan in Build</button>}
     {ready&&build&&run.verified&&<>
      {run.release&&!run.preview&&!busy&&<button onClick={previewNow}>Deploy locally</button>}
      {run.release&&<details><summary>Local release · {run.release.replicas} workers</summary>
@@ -199,10 +216,10 @@ export function AgentPanel({workspace,files,focus}){
     <p>Only approved documentation hosts receive requested URL paths. Page excerpts go to your model. Leave off for private work.</p>
     <button onClick={()=>update({memory:null,run:run?{...run,briefs:[],agents:{},active:null}:null})}>Clear specialist notes</button>
    </details>}
-   {!busy&&<textarea aria-label="Project goal" value={goal} maxLength={2500} placeholder={run?'Add guidance or answer a question…':'What should the application do?'} onChange={e=>update({goal:e.target.value})}/>}
+   {!busy&&<textarea aria-label="Project goal" value={goal} maxLength={run?2500:160000} placeholder={run?'Add guidance or answer a question…':'What should the application do?'} onChange={e=>update({goal:e.target.value})}/>}
    <div className="agentActions">
     {busy?<button onClick={()=>ctrl.current.abort()}>Stop</button>:<>
-     {run&&<button onClick={()=>{if(confirm('Discard this agent checkpoint and its proposed changes?')){fail('');update({goal:run.goal,run:null,plan:'',memory:persistentMemory(run)})}}}>Reset</button>}
+     {run&&<button onClick={()=>{if(confirm('Discard this agent checkpoint and its proposed changes?')){fail('');update({goal:run.specification||run.goal,run:null,plan:'',memory:persistentMemory(run)})}}}>Reset</button>}
      <button className="primary" disabled={!run&&!goal.trim()||ready&&!goal.trim()} onClick={()=>launch(!!run)}>{run?.blueprint&&run.status==='question'?(goal.trim()?'Update file plan':'Approve & build'):run?'Continue':build?'Build & test':'Create plan'}</button>
     </>}
    </div>

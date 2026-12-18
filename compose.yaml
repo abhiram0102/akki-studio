@@ -8,6 +8,8 @@ services:
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_PROTOCOL: ${MODEL_PROTOCOL:-openai}
       MODEL_JSON: ${MODEL_JSON:-0}
+      MODEL_PROMPT_CHARS: ${MODEL_PROMPT_CHARS:-23500}
+      MODEL_OUTPUT_TOKENS: ${MODEL_OUTPUT_TOKENS:-8192}
       MODEL_KEY: ${MODEL_KEY:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [python-studio]

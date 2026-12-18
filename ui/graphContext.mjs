@@ -59,7 +59,7 @@ export function graphPacket(graph,files,root,question,{wires=[],budget=2800,focu
  const size = () => JSON.stringify(packet()).length
  if (!Number.isInteger(budget)||budget<128) throw Error('Invalid graph budget')
  for (const row of rows) {
-  if (selected.length>=12) break
+  if (selected.length>=Math.min(160,Math.max(12,Math.floor(budget/400)))) break
   const n = graph.nodes.get(row.id)
   if (row.parent && !ids.has(row.parent)) continue
   const entry = {id:n.id,line:n.line}
@@ -70,9 +70,9 @@ export function graphPacket(graph,files,root,question,{wires=[],budget=2800,focu
   ids.set(row.id,selected.length-1)
  }
  if (!ids.has(focus)) throw Error('Choose an available graph node')
- const priorities = [...new Set([focus,root,...rows.filter(r=>r.score>0).map(r=>r.id)])]
+ const priorities = [...new Set([focus,root,...rows.filter(r=>r.score>0||budget>=6000).map(r=>r.id)])]
  for (const id of priorities) {
-  if (!ids.has(id)||sources.length>=3) continue
+  if (!ids.has(id)||sources.length>=Math.max(3,Math.floor(budget/1800))) continue
   const n=graph.nodes.get(id), value=files[n.path]
   if (typeof value!=='string') continue
   const code=value.slice(n.from,n.to)

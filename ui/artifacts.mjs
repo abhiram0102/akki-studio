@@ -39,7 +39,7 @@ export function selectContext(run){
 }
 
 export function remember(run,event){
- if(!event||!['write','pytest','diagnose','inspect source','check homepage','trace failures','report','lookup','calculate','sql','release','preview','plan'].includes(event.tool))return run
+ if(!event||!['write','pytest','diagnose','inspect source','check homepage','trace failures','report','lookup','calculate','sql','release','preview','plan','contract review','source audit','requirements'].includes(event.tool))return run
  const revision=run.revision||0
  const actor=event.actor||'supervisor'
  const records=run.records||[]
@@ -52,7 +52,7 @@ export function documents(run,files={}){
  const docs={}
  const plan=run.blueprint
  const add=(name,lines)=>{docs[name+'.md']=lines.join('\n\n')+'\n'}
- add('PROJECT',['# Project',run.goal,run.plan||'',run.model||'Model pending','Revision '+run.revision+' / '+run.calls+' calls / '+run.chars+' prompt characters',run.report||''])
+ add('PROJECT',['# Project',run.specification||run.goal,...(run.digests||[]),run.plan||'',run.model||'Model pending','Revision '+run.revision+' / '+run.calls+' calls / '+run.chars+' prompt characters',run.report||''])
  if(plan){
   add('CONTRACT',['# Interface contract',plan.contract,'## Planned files',...plan.files.map(f=>'### '+f.path+' / '+f.owner+'\n'+f.purpose+'\nDepends on '+(f.needs.join(', ')||'no declared files')),'## Design questions',...plan.questions,'## Optional features',...plan.ideas])
   add('ACCEPTANCE',['# Acceptance evidence',...(run.results||plan.journeys||[]).map(j=>'## '+j.test+' / '+(j.status||'pending')+'\n'+j.outcome)])
@@ -66,6 +66,7 @@ export function documents(run,files={}){
  }
  add('DECISIONS',['# Decisions',...(run.events||[]).filter(e=>['user','clarify','restore','plan'].includes(e.tool)).map(e=>'## '+e.tool+'\n'+e.result)])
  add('REVIEW',['# Review and repair history',...(run.records||[]).map(e=>'#'+e.id+' / r'+e.revision+' / '+e.actor+' / '+e.path+' '+e.summary)])
+ add('AUDIT',['# Contract and source review',...(run.events||[]).filter(e=>['contract review','source audit'].includes(e.tool)).map(e=>'## '+e.tool+' / '+(e.path||'requirements')+' / '+(e.failed?'finding':'checked')+'\n'+e.result)])
  add('CHECKS',['# Execution results',...(run.events||[]).filter(e=>['pytest','check homepage','inspect source','trace failures','preview'].includes(e.tool)).map(e=>'## '+e.tool+' / '+(e.failed?'failed':'observed')+'\n'+e.result)])
  add('USAGE',['# Retrieval and cost',...(run.usage||[]).map(e=>'Call '+e.call+' / '+e.actor+' / '+(e.path||'')+' / '+e.chars+' prompt characters / '+(e.tokens??'unreported')+' input tokens / guides '+(e.guides?.join(', ')||'none')+' / records '+(e.refs?.join(', ')||'none'))])
  add('RELEASE',['# Release',run.verified?'Passing suite on this revision':'No current verification',JSON.stringify(run.release||{}),run.preview?'Observed local preview on port '+run.preview.port+'\nStop with docker stop '+run.preview.name:'No recorded launch'])

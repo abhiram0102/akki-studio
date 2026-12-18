@@ -25,14 +25,27 @@ install_python(app,local_client)
 install_reference(app,local_client)
 
 
+# Transport budgets are in characters. Only a provider can report actual tokens.
+PROMPT_LIMIT = min(262144, max(23500, int(os.getenv("MODEL_PROMPT_CHARS") or "23500")))
+OUTPUT_LIMIT = min(65536, max(512, int(os.getenv("MODEL_OUTPUT_TOKENS") or "8192")))
+
+
+@app.get("/api/protected/model-limits")
+async def model_limits(request: Request):
+    await local_client(request)
+    return {"characters": PROMPT_LIMIT, "output_tokens": None if os.getenv("MODEL_PROTOCOL") == "studio" else OUTPUT_LIMIT}
+
+
 class Question(BaseModel):
-    goal: str = Field(max_length=24000)
+    goal: str = Field(max_length=262144)
     action: bool = False
 
 
 @app.post("/api/protected/assistant")
 async def assistant(question: Question, request: Request):
     await local_client(request)
+    if len(question.goal) > PROMPT_LIMIT:
+        raise HTTPException(413, f"Configured provider limit is {PROMPT_LIMIT} prompt characters.")
     url=os.environ.get("MODEL_URL")
     model=os.environ.get("MODEL_NAME")
     if not url or not model:
@@ -43,7 +56,7 @@ async def assistant(question: Question, request: Request):
         async with httpx.AsyncClient(timeout=230,trust_env=False) as client:
             payload={
                 "model":model,"messages":[{"role":"user","content":question.goal}],
-                "stream":False,"max_tokens":4096 if question.action else 2400}
+                "stream":False,"max_tokens":OUTPUT_LIMIT}
             if question.action and os.getenv("MODEL_JSON") == "1":
                 payload["response_format"] = {"type": "json_object"}
                 payload["temperature"] = 0.1
@@ -56,6 +69,8 @@ async def assistant(question: Question, request: Request):
                     with open(header_file, encoding="utf8") as f:
                         headers.update(json.load(f))
             r=await client.post(url,headers=headers,json=payload)
+            if r.status_code in (413, 422):
+                raise HTTPException(502, "Model rejected the request. Check its input limit and message format.")
             r.raise_for_status()
             data = r.json()
             if paired:

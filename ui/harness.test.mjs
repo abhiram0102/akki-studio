@@ -205,3 +205,48 @@ test('TypeScript plans use Node acceptance cases',()=>{
  assert.doesNotMatch(prompt,/pytest|WSGI/)
  assert.equal(coverage(blueprint.journeys,{'regions.test.mts::test_normalize':'passed'})[0].status,'passed')
 })
+
+import {sections,workingContext,inspectVerdict,recallTurns} from './workingContext.mjs'
+test('long requirements survive section boundaries and preserve Unicode',()=>{
+ const brief=(readFileSync('README.md','utf8')+'🧪\r\n').repeat(12).slice(0,160000)
+ assert.equal(startRun('Plan',brief,'').goal,brief)
+ assert.throws(()=>startRun('Plan',brief+'x',''))
+ const chunks=sections(brief)
+ assert.equal(chunks.join(''),brief)
+ assert.ok(chunks.every(x=>x.length<=14000))
+ assert.deepEqual(sections('a🧪b',2),['a','🧪','b'])
+})
+test('context includes connected source, preserves budget and excludes unrelated files',()=>{
+ const index=projectIndex(sources)
+ const run={focus:'main.py',target:'main.py',staged:{},active:'backend',blueprint:{files:[{path:'main.py',needs:['python_studio.py']}]}}
+ const {content,refs}=workingContext(run,{...sources,'unrelated.txt':'unrelated'},index,15000)
+ assert.ok(content.length<=15000)
+ assert.ok(refs.some(r=>r.path==='python_studio.py'))
+ assert.ok(!content.includes('unrelated.txt'))
+ const revised=workingContext(run,{...sources,'main.py':'updated content'},index,350)
+ assert.ok(revised.content.includes('updated content'))
+})
+test('source review rejects invented source, paths and unspecified checks',()=>{
+ const d={path:'main.py',quote:'class Question(BaseModel):',failure:'invalid request',fix:'validate goal'}
+ const raw=change=>JSON.stringify({checked:'question validation',defects:[{...d,...change}]})
+ assert.equal(inspectVerdict(raw({}),sources).defects.length,1)
+ assert.throws(()=>inspectVerdict(raw({quote:'class Nonexistent:'}),sources))
+ assert.throws(()=>inspectVerdict(raw({path:'missing.py'}),sources))
+ assert.throws(()=>inspectVerdict('{"defects":[]}',sources))
+})
+
+test('history budgets retain both a relevant older requirement and the latest turn',()=>{
+ const turns=['inventory rollback','color','navigation','keyboard','plan'].map(question=>({question,answer:'Discuss '+question+' requirements.'}))
+ const text=recallTurns(turns,'rollback',190)
+ assert.ok(text.length<=190)
+ assert.deepEqual(JSON.parse(text).map(([q])=>q),['inventory rollback','plan'])
+})
+
+import {failureKey} from './blueprint.mjs'
+test('repair comparisons ignore worker paths and time while keeping assertion differences',()=>{
+ const first='FAIL or incomplete · 400 ms\nFAIL x.test.mts::boundary\nAssertionError [ERR_ASSERTION]: 10 !== 11\n    at file:///tmp/tmpabcdef/x.test.mts:7:1'
+ const again=first.replace('400','450').replace('tmpabcdef','tmp5432')
+ assert.equal(failureKey(first),failureKey(again))
+ assert.equal(failureKey('<--- Last few GCs --->\n[18:0x865]'),failureKey('FATAL ERROR: JS heap out of memory'))
+ assert.notEqual(failureKey(first),failureKey(again.replace('11','12')))
+})
