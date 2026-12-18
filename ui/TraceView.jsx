@@ -18,7 +18,7 @@ function position(ids,edges){
  dagre.layout(d)
  return new Map([...ids].map(id=>[id,{x:d.node(id).x-113,y:d.node(id).y-36}]))
 }
-export default function TraceView({workspace,applyEdit,restored,saveGraph,notice,index,files,base,entry,input,edit,close,source}){
+export default function TraceView({linked,workspace,applyEdit,restored,saveGraph,notice,index,files,base,entry,input,edit,close,source}){
  const graph=useMemo(()=>callIndex(index,base),[index,base])
  if(restored&&[restored.center,...restored.selected,...restored.extra].some(id=>!graph.nodes.has(id)))restored=null
  const fallback=[...graph.nodes.values()].filter(n=>!n.qual.includes('.')).sort((a,b)=>b.next.size-a.next.size)[0]
@@ -30,6 +30,16 @@ export default function TraceView({workspace,applyEdit,restored,saveGraph,notice
  const [busy,wait]=useState(false),[result,finish]=useState(null),[omitted,skip]=useState(0),[detail,inspect]=useState(initial)
  const [extra,include]=useState(new Set(restored?.extra||[])),[tab,panel]=useState('Values')
  const [positions,move]=useState(restored?.positions||{}),[parallel,schedule]=useState(restored?.parallel??true)
+ useEffect(()=>{
+  function save(e){
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+    e.preventDefault()
+    saveGraph(snapshot())
+   }
+  }
+  window.addEventListener('keydown',save)
+  return ()=>window.removeEventListener('keydown',save)
+ })
  const snapshot=()=>({positions,parallel,custom,wires,selected:[...selected],center,extra:[...extra]})
  const [follow,track]=useState(false)
  const flow=useRef(),mounted=useRef(true)
@@ -143,7 +153,7 @@ export default function TraceView({workspace,applyEdit,restored,saveGraph,notice
  function step(i){play(false);seek(i);if(events[i])inspect(key(events[i]))}
  if(!initial)return <div className="shade"><div className="review">No Python definitions under this execution root.<button onClick={close}>Back</button></div></div>
  return <div className="traceView">
- <header className="traceHead"><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>Save graph</button>
+ <header className="traceHead"><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>{linked?"Save to folder":"Browser snapshot"}</button>
  <button disabled={busy} onClick={()=>schedule(!parallel)}>{parallel?'Parallel':'Sequential'}</button>
  <button disabled={busy} className={!custom?'tab':''} onClick={()=>{clear();wireMode(false)}}>Code calls</button>
  <button disabled={busy} className={custom?'tab':''} onClick={()=>{clear();wireMode(true);include(new Set())}}>Wire branches</button>

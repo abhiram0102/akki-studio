@@ -1,8 +1,8 @@
 # Studio repository view
 
-Choose **Open folder** or **Open ZIP or files** to replace the current browser snapshot. A local Git checkout works like any other folder. Choose **Upload** to add files at the root. Use **+ File** for a new nested path. No import action writes into your original directory.
+Choose **Open folder** or **Open ZIP or files** to replace the current browser snapshot. A local Git checkout works like any other folder. Choose **Upload** to add files at the root. Use **+ File** for a new nested path. Import is read-only. In a linked folder, choose **Save to folder** to write changed and new files plus graph metadata in `.akki/studio-graph.json`. Studio compares disk contents before writing and flags conflicts. Multi-file saves are not atomic. Check the reported path on failure. Removing a file from the draft leaves its original on disk. Graph metadata is limited to 8 MiB. Reopen the same folder to restore it.
 
-**Export ZIP** keeps the edited file contents and paths, including binaries. Manual artifact associations are stored in `.akki/artifact-links.json` when present. Export before closing or switching projects. Repository mode uses a browser snapshot and one undo level. Save graph stores a timestamped snapshot in this browser. Repository export does not preserve permissions, symlinks, empty directories or Git hosting metadata.
+**Export ZIP** keeps the edited file contents and paths, including binaries. Manual artifact associations are stored in `.akki/artifact-links.json` when present. Export before closing or switching projects. Repository mode uses a browser snapshot and one undo level. Browser snapshot stores a timestamped snapshot in this browser. Repository export does not preserve permissions, symlinks, empty directories or Git hosting metadata.
 
 ## Navigation and editing
 
@@ -21,7 +21,7 @@ Run only trusted projects. Import and navigation happen in your browser. Running
 * **Run file** runs Python with the JSON input on stdin. **Run selection** runs the selected statements in a fresh script with the input bound to `state`. Include any required imports or definitions. An isolated return or break statement may need its surrounding function or loop.
 * **Test repository** runs pytest from the execution root. Execution uses the existing worker environment, with no network or automatic dependency installation.
 
-Import supports up to 30,000 files and 128 MiB uncompressed. Runs accept up to 10,000 files and 42 MB including base64 data, with a 48 MB serialized request cap and 24-second timeout. A smaller execution root can be used for larger projects.
+Local folders support up to 100,000 included files and 512 MiB. ZIP and loose file import supports up to 30,000 files and 128 MiB uncompressed. Runs accept up to 10,000 files and 42 MB including base64 data, with a 48 MB serialized request cap and 24-second timeout. A smaller execution root can be used for larger projects.
 
 ## Execution graph
 
@@ -29,7 +29,7 @@ Select a Python function in Files and click **Trace calls**, or open **Execution
 
 **Code calls** uses the functions and imports found in the source to draw possible connections. Studio invokes each independent selected entry with the JSON input. Selecting a caller and one of its dependencies runs the caller once. Its own Python branches determine when the dependency executes. Unselected dependencies still execute if the code requires them. Static resolution can miss dynamic dispatch. A solid edge represents a recorded call. Use **Neighbors** for incoming and outgoing connections.
 
-**Wire branches** uses only selected steps. Connect ports or use **From function** and **Connect to**. Each root receives the input independently. JSON arrays supply positional arguments at a root. A single incoming wire supplies one return value. A join receives positional arguments in wire creation order. Fan-out passes the same object to each consumer. Choose Parallel for up to four overlapping threads or Sequential for one at a time. Shared objects can be mutated by multiple steps. Cycles are rejected. Save graph preserves wiring without rewriting source.
+**Wire branches** uses only selected steps. Connect ports or use **From function** and **Connect to**. Each root receives the input independently. JSON arrays supply positional arguments at a root. A single incoming wire supplies one return value. A join receives positional arguments in wire creation order. Fan-out passes the same object to each consumer. Choose Parallel for up to four overlapping threads or Sequential for one at a time. Shared objects can be mutated by multiple steps. Cycles are rejected. Save to folder preserves wiring and writes pending source edits.
 
 **Run selected** streams events from the isolated worker. Playback can lag a fast run. Pause, step, scrub, or jump to **End**. **Follow** centers the current node. **Fit** restores the overview. **Values** shows captured arguments, returns, exceptions and local variables. **Source** highlights executed lines. A wired graph shows each step separately and groups internal calls under the step's output. **Log** shows the process output.
 

@@ -1,7 +1,7 @@
 import {manuals,remember,selectContext} from './artifacts.mjs'
 import {reviewSource} from './sourceReview.mjs'
 import {diagnoseFailures} from './diagnostics.mjs'
-import {coverage,lockedCases,exceptionSite,revise,evidence,designPrompt,design,nextFile,assignmentPrompt} from './blueprint.mjs'
+import {nodeTest,isTest,coverage,lockedCases,exceptionSite,revise,evidence,designPrompt,design,nextFile,assignmentPrompt} from './blueprint.mjs'
 import {team,roster,assignment,updateAgent,handBack,permissions,recall,manifests,releaseSpec,specialistPrompt} from './team.mjs'
 import {checkHomepage} from './homepage.mjs'
 import {calculate,inspectUI,runSQL} from './agentTools.mjs'
@@ -17,7 +17,7 @@ export const eligible=(p,v)=>typeof v==='string'&&!blocked.test(p)&&!v.includes(
 const safeFiles=files=>Object.fromEntries(Object.entries(files).filter(([p,v])=>eligible(p,v)))
 const roles={
  Plan:'Architect. Ask about consequential unknowns with clarify. Suggest optional features and benefits. Specify a file-by-file plan with owners, interfaces and dependencies. Deliver a concrete plan with requirements, assumptions, alternatives, data model, failure cases, tests, deployment, capacity estimates with units, scaling triggers and rollback. Do not implement.',
- Build:'Application engineer. Deliver working files and meaningful pytest tests. Implement the goal completely. Fix failures. No mocks, TODOs, skipped tests, test bypasses or invented results. Report unverified deployment and scaling risks honestly.',
+ Build:'Application engineer. Deliver working files and meaningful automated tests. Implement the goal completely. Fix failures. No mocks, TODOs, skipped tests, test bypasses or invented results. Report unverified deployment and scaling risks honestly.',
 }
 
 export function startRun(mode,goal,focus='',plan=''){
@@ -77,8 +77,8 @@ const guide={
  release:'path=module:callable, text=JSON string with health path and replicas (integer 1-4). Local WSGI proposal only.',
  patch:'path=file, text=JSON string with before and after for one exact match. Read those lines first.',
  write:'path=file, text=complete source. Read nonempty originals first. Prefer patch.',
- pytest:'run all tests. Keep IDs and assertions intact. Use tmp_path.',
- run:'path=Python script, text=JSON stdin. Stdlib and pytest only.',
+ pytest:'run discovered pytest and Node node:test suites (*.test.mjs or *.test.mts). Keep IDs and assertions intact.',
+ run:'path=Python or Node JS/TS script, text=JSON stdin. Built-ins and pytest only.',
  finish:'text=final report including limitations'
 }
 function prompt(r,files,index,packet){
@@ -97,6 +97,25 @@ function prompt(r,files,index,packet){
   'Recent tool results: '+JSON.stringify(r.events.filter(e=>r.active?e.actor===r.active||e.tool==='user'||e.tool==='pytest':!e.actor||e.actor==='supervisor'||['report','pytest','user'].includes(e.tool)).slice(-3).map(({tool,path,result},i,a)=>[tool,path,clip(result,i===a.length-1&&tool==='read'?3200:200)])),
   fix, 'One action only. Do not repeat completed work. Local deployment is proposal-only. No preamble. /no_think'
  ].join('\n')
+}
+
+export async function runSuites(files,execute,signal){
+ const paths=Object.keys(files)
+ const modes=paths.some(nodeTest)?['node-suite']:[]
+ if(!modes.length||paths.some(p=>isTest(p)&&p.endsWith('.py')))modes.unshift('suite')
+ const project=encodeProject(files)
+ const results=[]
+ for(const mode of modes){
+  signal?.throwIfAborted()
+  results.push(await execute({...project,mode,module:'',input:{}},signal))
+ }
+ if(results.length===1)return results[0]
+ return {
+  ok:results.every(r=>r.ok===true&&Object.keys(r.tests?.cases||{}).length>0),
+  log:results.map((r,i)=>modes[i]+' / '+r.log).join('\n'),
+  ms:results.reduce((n,r)=>n+r.ms,0),
+  tests:{cases:Object.assign({},...results.map(r=>r.tests?.cases)),excluded:results.reduce((n,r)=>n+(r.tests?.excluded||0),0)}
+ }
 }
 
 export function checkSuite(previous=[],out){
@@ -186,7 +205,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
  flow.addNode('design',async({r})=>{
   const [next,raw]=await infer(assignment(r,'architect','Define file ownership and acceptance criteria'),designPrompt(r),true)
   try{
-   const blueprint=design(raw)
+   const blueprint=design(raw,r.stack)
    if(blueprint.files.some(f=>!eligible(f.path,'')||files[f.path]))throw Error('Choose safe new file paths')
    const plan=handBack(next,blueprint.contract)
    return record({...plan,blueprint,planning:false,status:r.reviewPlan?'question':'running',feedback:'',
@@ -202,7 +221,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
  flow.addNode('inspectSource',async({r})=>{
   const issues=await reviewSource(r.staged,execute,signal)
   const path=issues[0]?.path
-  const result=issues.length?issues.map(i=>i.path+':'+i.line+' '+i.name+' / '+i.reason).join('\n'):'No syntax errors or detected stubs'
+  const result=issues.length?issues.map(i=>i.path+':'+i.line+' '+i.name+' / '+i.reason).join('\n'):'No issues found in supported static checks'
   const reviewed={...r,inspected:r.revision,events:[...r.events,{actor:'reviewer',tool:'inspect source',path,result,failed:!!issues.length}]}
   if(!issues.length)return record(reviewed)
   const f=r.blueprint.files.find(f=>f.path===path)
@@ -242,7 +261,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
  flow.addNode('complete',({r})=>{
   const entry=r.blueprint.entry
   const release=entry?releaseSpec(entry,JSON.stringify({health:'/health',replicas:2}),files):null
-  return record({...r,status:'review',release,report:'All planned files written. Pytest passed. Browser interactions require separate verification.'})
+  return record({...r,status:'review',release,report:'All planned files written. Tests passed. Browser interactions require separate verification.'})
  }).addEdge('complete',END)
  flow.addNode('recheck',()=>({action:{tool:'pytest',recheck:true}})).addEdge('recheck','act')
  flow.addNode('handoff',({r})=>record(handBack(r,'Call limit reached. Inspect changes and outstanding work.',true))).addConditionalEdges('handoff',route)
@@ -304,9 +323,9 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
      }
      validate(path)
      if((r.appendOnly&&r.target===path||r.locked?.includes(path))&&!(r.appendOnly&&text.startsWith(files[path])))throw Error('Regression inputs are locked. Repair the implementation.')
-     if(r.active==='tester'&&!/(^|\/)(test_[^/]+\.py|[^/]+_test\.py)$/.test(path))throw Error('Tester may only write pytest modules.')
+     if(r.active==='tester'&&!isTest(path))throw Error('Tester may only write test modules.')
      if(r.active==='frontend'&&!/\.(css|html|[cm]?[jt]sx?|svg|json)$/i.test(path))throw Error('Frontend edits require a web source path.')
-     if(Object.hasOwn(original,path)&&/(^|\/)(test_[^/]+\.py|[^/]+_test\.py|conftest\.py|pytest\.ini|tests?\/)/i.test(path))throw Error('Existing tests are protected. Add coverage in a new file.')
+     if(Object.hasOwn(original,path)&&(nodeTest(path)||/(^|\/)(test_[^/]+\.py|[^/]+_test\.py|conftest\.py|pytest\.ini|tests?\/)/i.test(path)))throw Error('Existing tests are protected. Add coverage in a new file.')
      if(!eligible(path,text)||!text.trim()||text.length>60000||/^\s*```/.test(text))throw Error('Write a complete plain source file at a safe path.')
      if(Object.hasOwn(original,path)&&!Object.hasOwn(base,path))throw Error('Protected or binary file')
      if(!patch&&files[path]&&!Object.hasOwn(r.staged,path)&&!Object.hasOwn(r.seen,path))throw Error('Read the complete original first. Long files need manual review.')
@@ -322,17 +341,17 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
       }
      }
      const next={...files,[path]:text}
-     if(r.target&&/\.(html|js)$/i.test(path))inspectUI(next,path)
+     if(r.target&&/\.(html|[cm]?[jt]sx?)$/i.test(path))inspectUI(next,path)
      index=projectIndex(next);files=next
      r={...r,staged:{...r.staged,[path]:text},focus:path,verified:false,revision:(r.revision||0)+1,release:null,results:null}
      result='Wrote '+path+'. '+text.length+' characters.';break
     }
     case 'run':
     case 'pytest': {
-     if(tool==='run'&&(!Object.hasOwn(files,path)||!path.endsWith('.py')))throw Error('Select an existing Python script')
+     if(tool==='run'&&(!Object.hasOwn(files,path)||!/\.(py|[cm]?[jt]s)$/.test(path)))throw Error('Select an existing Python or Node script')
      const suite=tool==='pytest'
      r={...r,verified:false}
-     const out=await execute({...encodeProject(files),mode:suite?'suite':'script',module:suite?'':path,input:suite?{}:JSON.parse(text||'{}')},signal)
+     const out=suite?await runSuites(files,execute,signal):await execute({...encodeProject(files),mode:path.endsWith('.py')?'script':'node',module:path,input:JSON.parse(text||'{}')},signal)
      signal.throwIfAborted()
      const audit=suite?checkSuite(r.required,out):null
      if(audit){
@@ -384,7 +403,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
      break
     case 'finish':
      if(!text.trim())throw Error('Supply your final report in text.')
-     if(r.mode==='Build'&&(!r.verified||!Object.keys(r.staged).some(p=>r.staged[p]!==base[p])))throw Error('Need changed files and a passing pytest run on this exact draft.')
+     if(r.mode==='Build'&&(!r.verified||!Object.keys(r.staged).some(p=>r.staged[p]!==base[p])))throw Error('Need changed files and a passing test run on this exact draft.')
      r={...r,status:'review',report:text};result=text;break
     case 'clarify':
      r={...r,status:'question'};result=text;break

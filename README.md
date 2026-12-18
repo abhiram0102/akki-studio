@@ -80,7 +80,7 @@ Try changing the limit to `9`. The serialized list fits exactly. The function us
 | Debug a surprising return value | **Execution graph → Values** | Step through calls, arguments, exceptions and executed lines. |
 | Refactor a Python function | **Files → Ask AI → Test repository** | Inspect callers, review a diff and run pytest against the draft. |
 | Compare independent processing steps | **Wire branches → Parallel** | Feed the same input to multiple roots and inspect each result. |
-| Keep a fixture with its consumer | **Artifacts → Save graph** | Link the file to a function and preserve the association. |
+| Keep a fixture with its consumer | **Artifacts → Save to folder** | Link the file to a function and preserve the association. |
 
 <details>
 <summary><strong>Full-stack debugging · Did this button actually hit that endpoint?</strong></summary>
@@ -109,14 +109,19 @@ In **Wire branches**, connect selected functions into an acyclic graph. Each roo
 <details>
 <summary><strong>Editing and testing · How do I keep my work?</strong></summary>
 
-Choose **Open folder** for a checkout. **Source files only for folders** skips dependencies, build output and binaries. Leave it unchecked if your tests need binary fixtures.
+Choose **Open folder** for a checkout. Supported browsers link the selected directory. Edits stay in memory until **Save to folder** or **Ctrl/Cmd+S** in the editor. Approve write access when prompted. Reopen the same directory to restore the graph. Use **Folder copy** or **Export ZIP** when directory writing is unavailable.
 
-Select a symbol in **Files**, edit its source, then choose the execution root containing your importable packages. **Test repository** runs pytest in the worker. If imports fail, add the required dependencies to [worker/Dockerfile](worker/Dockerfile) and rebuild. The worker has no network access during runs.
+Opening, indexing and folder saving happen locally. Running code sends the execution root to the worker. AI features may send source excerpts and test output to your configured model. Review secrets before using these features.
+
+Folders allow 100,000 files or 512 MiB total, whichever comes first. Generated folders are skipped by default. **Source files only for folders** skips dependencies, build output and binaries. Leave it unchecked if your tests need binary fixtures.
+
+Select a symbol in **Files**, edit its source, then choose the execution root containing your importable packages. **Test repository** runs pytest. **Node tests** runs Node 22 built-in tests. For new projects choose the runtime in **Ask AI → Build**. Existing mixed projects run both detected suites in Build. TypeScript support covers erasable syntax. There is no package install step. Build excludes node_modules. Tracing and automatic WSGI previews remain Python-specific. If imports fail, add the required dependencies to [worker/Dockerfile](worker/Dockerfile) and rebuild. The worker has no network access during runs.
 
 | Action | What survives |
 | --- | --- |
-| **Save graph** | A snapshot including files, binaries, inputs, positions and wiring. Reopen through **Saved graphs** in the same browser profile and origin. Clearing browser storage removes it. |
-| **Export ZIP** | Edited files, binary assets and manual artifact links. Execution layout, captured values and Git metadata stay out of the archive. |
+| **Save to folder** | Changed and new files plus `.akki/studio-graph.json` with layout, wiring and links. No source snapshot, model session or run inputs in this metadata. Removed files stay on disk. |
+| **Browser snapshot** | A snapshot including files, binaries, inputs, positions and wiring. Reopen through **Saved graphs** in the same browser profile and origin. Clearing browser storage removes it. |
+| **Export ZIP** | Edited files, binary assets and manual artifact links. Includes graph metadata. Captured values stay out of the archive. |
 
 Review exported files before merging them into your checkout. [See import, execution and replay limits.](REPOSITORY.md)
 
@@ -134,7 +139,7 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 
 **Try a measurable goal.** Ask for a CLI that totals expense CSVs by category using Decimal, rounds final totals half up, rejects non-finite values and prints sorted output. Require tests and try additional inputs yourself.
 
-Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Save graph** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
+Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Browser snapshot** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
 
 ### Start from an idea
 
@@ -150,7 +155,7 @@ Expand **Prompt usage by call** for character counts and provider-reported input
 
 ### Customize specialists and inspect their work
 
-Open **Ask AI → Plan or Build → Agent instructions & artifacts**. Select a role and edit its Markdown before the run. **Save graph** keeps those project settings in this browser. The source defaults live in [ui/agents](ui/agents). The browser bundles the defaults at build time. Role permissions remain in [team.mjs](ui/team.mjs) and cannot be elevated by editing a manual.
+Open **Ask AI → Plan or Build → Agent instructions & artifacts**. Select a role and edit its Markdown before the run. **Browser snapshot** keeps those project settings in this browser. The source defaults live in [ui/agents](ui/agents). The browser bundles the defaults at build time. Role permissions remain in [team.mjs](ui/team.mjs) and cannot be elevated by editing a manual.
 
 Each call uses the selected mission and a review or handoff section, with up to two relevant prior evidence records. Studio also selects up to two [engineering guides](ui/guides) by explicit topic matches for retrieval, events, storage, scaling, identity and integrations. The usage report lists selected guide names and retrieved IDs. Run artifacts include a file contract, named acceptance evidence, per-role assignments, diffs, a review timeline, available tool output and deployment status. The record history is bounded to 150 items and the recent event log to 50. **Export Markdown ZIP** creates a separate local package. It can contain source code and diagnostics. Inspect it before sharing.
 

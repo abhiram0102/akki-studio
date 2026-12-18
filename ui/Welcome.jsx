@@ -9,7 +9,7 @@ export function Signature({home}){
  <b>AKKI <em>Studio</em></b></button>
 }
 
-export default function Welcome({openFolder,openFiles,sourceOnly,restrict,busy,message,saved,reopen,blank,explore,resume}){
+export default function Welcome({openFolder,copyFolder,skip,setSkip,openFiles,sourceOnly,restrict,busy,message,saved,reopen,blank,explore,resume}){
  const [guide,show]=useState(false)
  return <div className="welcomeStudio">
  <div className="vista">
@@ -24,8 +24,10 @@ export default function Welcome({openFolder,openFiles,sourceOnly,restrict,busy,m
  <p>Trace connections across your repository, edit functions and watch your code run.</p>
  <div className="actions">
  <button className="gold" disabled={busy} onClick={openFolder}><FolderOpen/>Open folder</button>
+ {window.showDirectoryPicker&&<button disabled={busy} onClick={copyFolder}>Folder copy</button>}
  <button disabled={busy} onClick={openFiles}><FileArchive/>Open ZIP or files</button>
  </div>
+ <label><input type="checkbox" checked={skip} onChange={e=>setSkip(e.target.checked)}/>Skip dependencies and build folders</label>
  <label title="Skip dependencies, build output and binary files on folder import"><input type="checkbox" checked={sourceOnly} onChange={e=>restrict(e.target.checked)}/>Source files only for folders</label>
  {message&&<div role="status">{message}</div>}
  </div>
@@ -38,13 +40,13 @@ export default function Welcome({openFolder,openFiles,sourceOnly,restrict,busy,m
  <button className="launch" disabled={busy} onClick={explore}><i><Workflow/></i><div>Explore Studio’s source<small>Follow the calls behind this app</small></div><ChevronRight/></button>
  </div>
  <div><h2>Saved graphs</h2>
- {!saved.length?<div className="emptyShelf"><History/><div>No saved graphs yet<small>Choose Save graph in a project to reopen it here.</small></div></div>:
+ {!saved.length?<div className="emptyShelf"><History/><div>No saved graphs yet<small>Reopen a linked graph with Open folder. Browser snapshots appear here.</small></div></div>:
  [...saved].reverse().map(id=><button className="launch" key={id} disabled={busy} onClick={()=>reopen(id)}><i><GitBranch/></i><div>{id.split(' · ').slice(0,-1).join(' · ')}<small>{new Date(id.split(' · ').at(-1)).toLocaleString()}</small></div><ArrowRight/></button>)}
  </div>
  </div>
  {guide&&<div className="shade" onClick={()=>show(false)} onKeyDown={e=>{if(e.key==='Escape')show(false)}}><div className="guideBook" role="dialog" aria-label="Quick guide" onClick={e=>e.stopPropagation()}>
  <button autoFocus aria-label="Close guide" onClick={()=>show(false)}><X/></button><h2>Quick guide</h2>
- {[[Network,'Map the repository','Open a folder or ZIP. In Map, expand folders or select a connection to see the code behind it.'],[CodeXml,'Navigate and edit','In Files, expand functions and follow references. Source edits update the graph. Flow shows arguments and calls.'],[Play,'Run and inspect','Select a Python function and open Execution graph. Set JSON input, run the path and inspect each return. The assistant uses your configured model.'],[Download,'Keep your changes','Save graph stores a snapshot in this browser. Export ZIP writes a copy of your files. Your original folder stays unchanged.']].map(([Icon,title,body])=><div className="lesson" key={title}><Icon/><div>{title}<small>{body}</small></div></div>)}
+ {[[Network,'Map the repository','Open a folder or ZIP. In Map, expand folders or select a connection to see the code behind it.'],[CodeXml,'Navigate and edit','In Files, expand functions and follow references. Source edits update the graph. Flow shows arguments and calls.'],[Play,'Run and inspect','Select a Python function and open Execution graph. Set JSON input, run the path and inspect each return. The assistant uses your configured model.'],[Download,'Keep your changes','Save to folder writes changed files and graph metadata locally. Browser snapshots and ZIP exports are separate copies.']].map(([Icon,title,body])=><div className="lesson" key={title}><Icon/><div>{title}<small>{body}</small></div></div>)}
  </div></div>}
  </div>
 }

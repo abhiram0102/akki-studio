@@ -190,3 +190,18 @@ test('retrieve only relevant engineering guides within budget',()=>{
  assert.equal(matchGuides('ordinary styling').length,0)
  assert.equal(matchGuides('tenant queue latency SQLite RAG').length,2)
 })
+
+test('TypeScript plans use Node acceptance cases',()=>{
+ const blueprint={contract:'Normalize a concept before selecting its region.',entry:'',
+  files:[{owner:'developer',path:'regions.mts',purpose:'regionForConcept',needs:[]},
+         {owner:'tester',path:'regions.test.mts',purpose:'Check normalized labels',needs:['regions.mts']}],
+  journeys:[{outcome:'Ignore case and whitespace',test:'test_normalize'}]}
+ const raw=JSON.stringify(blueprint)
+ const r={stack:'typescript',blueprint:design(raw,'typescript'),goal:blueprint.contract,staged:{}}
+ assert.throws(()=>design(raw,'python'))
+ const prompt=assignmentPrompt(r,r.blueprint.files[1],{edges:[]})
+ assert.match(prompt,/node:test/)
+ assert.match(prompt,/test_normalize/)
+ assert.doesNotMatch(prompt,/pytest|WSGI/)
+ assert.equal(coverage(blueprint.journeys,{'regions.test.mts::test_normalize':'passed'})[0].status,'passed')
+})

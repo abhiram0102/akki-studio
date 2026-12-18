@@ -34,7 +34,7 @@ sys.settrace(None)
 print('STUDIO_LOCATIONS',json.dumps(locations[:6]))
 `
 export async function diagnoseFailures(files,cases,execute,signal){
- const failed=Object.keys(cases||{}).filter(k=>cases[k]!=='passed'&&Object.hasOwn(files,k.split('::')[0])).slice(0,5)
+ const failed=Object.keys(cases||{}).filter(k=>cases[k]!=='passed'&&k.split('::')[0].endsWith('.py')&&Object.hasOwn(files,k.split('::')[0])).slice(0,5)
  if(!failed.length)return []
  let module='studio_exceptions.py'
  while(Object.hasOwn(files,module))module='_'+module

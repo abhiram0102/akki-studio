@@ -127,6 +127,19 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
                         raise ValueError()
                 cmd = ['-c', PIPELINE]
                 data = [steps, data]
+        executable = sys.executable
+        if mode in ('node','node-suite'):
+            executable = '/usr/local/bin/node'
+            cmd = ['--max-old-space-size=256','--experimental-strip-types']
+            if mode == 'node':
+                if module not in files or not re.search(r'\.[cm]?[jt]s$', module):
+                    raise ValueError()
+                cmd.extend(['--','./'+module])
+            else:
+                tests = sorted('./'+p for p in files if 'node_modules' not in p.split('/') and re.search(r'(?:^|/)(?:test/.*|test|.*\.(?:test|spec))\.[cm]?[jt]s$', p))
+                if not tests or len(tests)>1000:
+                    raise ValueError()
+                cmd.extend(['--test','--experimental-test-isolation=none','--test-reporter=/opt/studio-node.cjs','--',*tests])
         if mode == 'invoke':
             if module + '.py' not in files or not module.isidentifier() or not function.isidentifier():
                 raise ValueError()
@@ -141,8 +154,8 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
                 data=[steps,edges or [],data[1],parallel]
             src.write(json.dumps(data).encode())
             src.seek(0)
-            proc = subprocess.Popen([sys.executable,'-B',*cmd],cwd=tmp,stdin=src,stdout=out,
-                stderr=out,pass_fds=(events.fileno(),) if tracing or mode=='suite' else (),env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':tmp,'PYTEST_DISABLE_PLUGIN_AUTOLOAD':'1',
+            proc = subprocess.Popen(([executable,'-B'] if executable==sys.executable else [executable])+cmd,cwd=tmp,stdin=src,stdout=out,
+                stderr=out,pass_fds=(events.fileno(),) if tracing or mode in ('suite','node-suite') else (),env={'STUDIO_RESULTS':str(events.fileno()),'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':tmp,'PYTEST_DISABLE_PLUGIN_AUTOLOAD':'1',
                 'PYTHONUTF8':'1','LANGFUSE_TRACING_ENABLED':'false'},preexec_fn=restrict,start_new_session=True)
             timeout=False
             try:
@@ -173,12 +186,14 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
             out.seek(0)
             log=out.read(40000).decode(errors='replace')
             tests=None
-            if mode=='suite':
+            if mode in ('suite','node-suite'):
                 events.seek(0)
                 try:
                     tests=json.load(events)
                 except (ValueError, OSError):
                     pass
+            if mode=='node-suite' and (not tests or not tests.get('cases') or tests.get('excluded') or any(x!='passed' for x in tests['cases'].values())):
+                return dict(tests=tests,ok=False,ms=round((time.monotonic()-start)*1000),log=log+'\nNode suite incomplete or failed',mode=mode)
             return dict(tests=tests,ok=proc.returncode==0 and not timeout,ms=round((time.monotonic()-start)*1000),
                         log='Timed out after 24 s' if timeout else log,mode=mode)
 

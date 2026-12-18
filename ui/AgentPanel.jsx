@@ -89,7 +89,7 @@ export function AgentPanel({workspace,files,focus}){
    if(!resume)next={...next,manuals:{...manuals,...session.overrides}}
    if(!resume&&session.memory)next={...next,...session.memory}
    if(delegate&&!next.active&&!next.blueprint)next=assignment(next,delegate,goal||next.goal)
-   if(!resume&&fresh&&!delegate)next={...next,planning:true,reviewPlan:review}
+   if(!resume&&fresh&&!delegate)next={...next,planning:true,stack:session.stack||"python",reviewPlan:review}
    if(resume&&run.status==='question'&&run.blueprint&&goal.trim()){
     next={...next,planning:true,blueprint:null,reviewPlan:true,plan:[run.plan,run.blueprint.contract,'User decisions: '+goal].filter(Boolean).join('\n')}
    }
@@ -124,13 +124,13 @@ export function AgentPanel({workspace,files,focus}){
    <p>{build?'Isolated draft · Python checks':'Read-only · Architecture and trade-offs'}</p></div>
   <div className="agentBody">
    <AgentArtifacts run={run} files={files} overrides={session.overrides} change={overrides=>update({overrides})}/>
-   {!run&&<p>{build?'Describe the outcome and acceptance criteria. Build can send source excerpts and test output to your model, write draft files and run Python automatically. Use trusted code only.':'Start with your idea. The architect can explore source and consult specialists. No edits or execution.'}</p>}
+   {!run&&<p>{build?'Describe the outcome and acceptance criteria. Build can send source excerpts and test output to your model, write draft files and run Python and Node tests automatically. Use trusted code only.':'Start with your idea. The architect can explore source and consult specialists. No edits or execution.'}</p>}
    {session.plan&&<details><summary>Selected plan</summary><pre>{session.plan}</pre></details>}
    {run&&<>
     <div className="agentProgress">
     <p role="status">{run.active||'supervisor'} · {busy?'Working…':ready?'Review':run.status==='question'?'Needs input':'Paused'} · {run.calls} calls · {run.chars.toLocaleString()} prompt chars</p>
     {recent&&<small>Latest {recent.actor||'user'} / {recent.tool} {recent.path} {recent.failed?' / check failed':''}</small>}
-    {suite&&<small>{run.verified?'Current':'Last'} pytest / {suite.result.split('\n').filter(Boolean).at(-1)?.slice(0,100)}</small>}
+    {suite&&<small>{run.verified?'Current':'Last'} tests / {suite.result.split('\n').filter(Boolean).at(-1)?.slice(0,100)}</small>}
     </div>
     {run.bestSuite&&!busy&&!run.verified&&run.bestSuite.revision!==run.revision&&<details>
      <summary>Best test result / {run.bestSuite.passed} passed at revision {run.bestSuite.revision}</summary>
@@ -169,7 +169,7 @@ export function AgentPanel({workspace,files,focus}){
     {run.report&&<><small>Model summary · verify against the tool log</small><pre>{run.report}</pre></>}
     {run.preview?<p><a href={'http://127.0.0.1:'+run.preview.port+'/'} target="_blank" rel="noreferrer">Open local preview</a> / {run.preview.name} / health and home passed at launch</p>:run.release&&<p>Local preview pending.</p>}
     {changed.map(p=><details key={p}><summary>Diff · {p}</summary><pre>{createPatch(p,files[p]||'',run.staged[p])}</pre></details>)}
-    {build&&<p>{run.verified?'Pytest passed for this draft. Review coverage and deployment requirements.':'No current passing test run.'}</p>}
+    {build&&<p>{run.verified?'Tests passed for this draft. Review coverage and deployment requirements.':'No current passing test run.'}</p>}
     {ready&&!build&&<button className="primary" onClick={()=>update({mode:'Build',memory:persistentMemory(run),plan:run.report,goal:run.goal,run:null})}>Use plan in Build</button>}
     {ready&&build&&run.verified&&<>
      {run.release&&!run.preview&&!busy&&<button onClick={previewNow}>Deploy locally</button>}
@@ -183,8 +183,11 @@ export function AgentPanel({workspace,files,focus}){
     </>}
    </>}
    {error&&<p role="alert">{error}</p>}
+   {!busy&&fresh&&!run&&!delegate&&<label>Build runtime <select value={session.stack||'python'} onChange={e=>update({stack:e.target.value})}>
+    <option value="python">Python · pytest</option><option value="javascript">Node 22 · JavaScript</option><option value="typescript">Node 22 · TypeScript</option>
+   </select></label>}
    {!busy&&fresh&&!run&&<label><input type="checkbox" checked={review} onChange={e=>reviewFirst(e.target.checked)}/> Review file plan and feature choices first</label>}
-   {!busy&&build&&!ready&&<><label><input type="checkbox" checked={auto} onChange={e=>autoDeploy(e.target.checked)}/> Deploy locally after checks</label>
+   {!busy&&build&&!ready&&(!fresh||!session.stack||session.stack==="python")&&<><label><input type="checkbox" checked={auto} onChange={e=>autoDeploy(e.target.checked)}/> Deploy locally after checks</label>
     {auto&&<small>Trusted code only. Sends eligible project files to the local Docker launcher on port 8801. Starts a persistent loopback preview for WSGI web apps.</small>}</>}
    {!busy&&<details><summary>Team &amp; permissions</summary>
     {!run?.active&&!run?.blueprint&&<select aria-label="Assign specialist" value={delegate} onChange={e=>assign(e.target.value)}>
@@ -203,7 +206,7 @@ export function AgentPanel({workspace,files,focus}){
      <button className="primary" disabled={!run&&!goal.trim()||ready&&!goal.trim()} onClick={()=>launch(!!run)}>{run?.blueprint&&run.status==='question'?(goal.trim()?'Update file plan':'Approve & build'):run?'Continue':build?'Build & test':'Create plan'}</button>
     </>}
    </div>
-   <small>Save graph to keep this checkpoint in this browser.</small>
+   <small>Browser snapshots include checkpoints. Folder saves keep code and graph only.</small>
   </div>
  </div>
 }

@@ -4,8 +4,8 @@
   "type": "module",
   "imports": {"#profiles":{"browser":"./ui/profiles.browser.mjs","default":"./ui/profiles.node.mjs"}},
   "scripts": {
-    "build": "esbuild ui/main.jsx --bundle --loader:.woff=file --loader:.woff2=file --loader:.py=text --loader:.md=text --minify --outdir=dist && node -e \"require('node:fs').copyFileSync('ui/index.html','dist/index.html')\"",
-    "test": "node --test ui/repository.test.mjs ui/trace.test.mjs ui/storage.test.mjs ui/harness.test.mjs"
+    "build": "esbuild ui/main.jsx ui/indexWorker.mjs --bundle --loader:.woff=file --loader:.woff2=file --loader:.py=text --loader:.md=text --minify --outdir=dist && node -e \"require('node:fs').copyFileSync('ui/index.html','dist/index.html')\"",
+    "test": "node --test ui/repository.test.mjs ui/trace.test.mjs ui/storage.test.mjs ui/localFolder.test.mjs ui/harness.test.mjs"
   },
   "dependencies": {
     "@babel/parser": "^7.29.7",

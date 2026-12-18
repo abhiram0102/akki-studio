@@ -9,7 +9,7 @@ import httpx
 
 class Request(BaseModel):
     files: dict[str, str]
-    mode: Literal["trace","pipeline","script","suite"]
+    mode: Literal["trace","pipeline","script","suite","node","node-suite"]
     edges: list[tuple[int,int]] = []
     steps: list[tuple[str, str]] = []
     parallel: bool = False
@@ -25,7 +25,7 @@ class Request(BaseModel):
 def install_python(app,user):
     @app.post("/api/protected/python-studio")
     async def action(req:Request,current=Depends(user)):
-        repository = req.mode in ("trace","pipeline","script","suite")
+        repository = req.mode in ("trace","pipeline","script","suite","node","node-suite")
         if repository:
             if len(req.files)+len(req.binary)>10000 or sum(len(x.encode()) for x in
                     [*req.files.values(), *req.binary.values()])>42000000:

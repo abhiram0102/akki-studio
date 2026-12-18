@@ -23,7 +23,8 @@ export function sourceEntry(p){
  if(/(^|\/)(\.git|\.venv|venv|node_modules|__pycache__|\.next|\.pytest_cache|dist|build|coverage|\.worktrees)(\/|$)/.test(p))return false
  return /\.(py|[cm]?[jt]sx?|css|html|vue|svelte|rs|go|java|c|h|cpp|cs|rb|php|sh|sql|toml|ya?ml|md)$/i.test(p)||/(^|\/)(Dockerfile|requirements\.txt|package\.json|tsconfig\.json)$/.test(p)
 }
-export async function readRepo(list,folder=false){
+export const maxFiles=100000,maxBytes=512*1024*1024
+export async function readRepo(list,folder=false,progress=()=>{}){
  const result=Object.create(null)
  let total=0,count=0
  const check=(path,size)=>{
@@ -32,6 +33,28 @@ export async function readRepo(list,folder=false){
   if(Object.hasOwn(result,path))throw Error('Duplicate path: '+path)
   result[path]=null
   return true
+ }
+ if(folder){
+  if(!list.length)throw Error('No included files. Check the folder filters.')
+  if(list.length>maxFiles)throw Error('Limit: 100,000 local files. Select a smaller root.')
+  let cursor=0,done=0,cancelled=false
+  const paths=new Set()
+  async function lane(){
+   while(!cancelled&&cursor<list.length){
+    const item=list[cursor++]
+    const path=validate(item.webkitRelativePath?.replaceAll('\\','/').split('/').slice(1).join('/')||item.name)
+    if(paths.has(path))throw Error('Duplicate path: '+path)
+    paths.add(path)
+    try{
+     const file=item.handle?await item.handle.getFile():item
+     if((total+=file.size)>maxBytes)throw Error('Local import exceeds 512 MiB. Filter dependencies or choose a subfolder.')
+     result[path]=decode(new Uint8Array(await file.arrayBuffer()))
+    }catch(e){throw Error(path+' / '+e.message)}
+    if(++done%100===0||done===list.length)progress('Read '+done+' of '+list.length+' files')
+   }
+  }
+  try{await Promise.all(Array.from({length:Math.min(12,list.length)},lane))}finally{cancelled=true}
+  return result
  }
  for(const file of list){
   const relative=file.webkitRelativePath?.replaceAll('\\','/')
