@@ -22,7 +22,7 @@ export function permissions(r,all){
 export function assignment(r,name,goal){
  if(!Object.hasOwn(team,name)||!goal.trim()||goal.length>1500||r.active)throw Error('Choose a specialist and a focused goal of up to 1500 characters.')
  const prior=r.agents?.[name]
- const agent={goal,notes:prior?.notes||[],reports:prior?.reports||[],calls:prior?.calls||0,spent:0,limit:9,turns:[],status:'working'}
+ const agent={goal,notes:prior?.notes||[],reports:prior?.reports||[],chars:prior?.chars||0,calls:prior?.calls||0,spent:0,limit:9,turns:[],status:'working'}
  return {...r,agents:{...r.agents,[name]:agent},active:name}
 }
 export function updateAgent(r,patch){

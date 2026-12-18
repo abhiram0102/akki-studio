@@ -97,3 +97,62 @@ test('check real JS syntax and release boundaries',()=>{
  assert.throws(()=>releaseSpec('missing:application',spec,files))
  assert.throws(()=>releaseSpec('main:application',JSON.stringify({health:'https://localhost/',replicas:5}),files))
 })
+
+import {design,nextFile,assignmentPrompt} from './blueprint.mjs'
+test('plan validates dependencies, limits writers and retrieves connected signatures only',()=>{
+ const files=[
+  {path:'main.py',owner:'backend',purpose:'web app',needs:['python_studio.py']},
+  {path:'python_studio.py',owner:'backend',purpose:'execution',needs:[]},
+  {path:'test_api.py',owner:'tester',purpose:'test API',needs:['main.py']}
+ ]
+ const plan=()=>design(JSON.stringify({contract:'HTTP',files}))
+ const run={blueprint:plan(),staged:{},goal:'Studio'}
+ assert.equal(nextFile(run).path,'python_studio.py')
+ run.staged=sources
+ assert.equal(nextFile(run).path,'test_api.py')
+ const prompt=assignmentPrompt({...run,staged:{'python_studio.py':sources['python_studio.py']}},files[0],projectIndex(sources))
+ assert.match(prompt,/install_python/)
+ assert.ok(!prompt.includes('MODEL_HEADERS_FILE'))
+ assert.ok(prompt.length<Object.values(sources).join('').length)
+ files[0].needs.push('missing')
+ assert.throws(plan)
+ files[0].needs=[]
+ files[1].owner='tester'
+ assert.throws(plan)
+ files[1].owner='backend'
+ files[1].path='../run.py'
+ assert.throws(plan)
+})
+
+import {evidence,revise} from './blueprint.mjs'
+test('preserve real assertion differences before repetitive case IDs and reject ambiguous replacements',()=>{
+ const log='> assert status == 200\nE  assert 404 == 200\napp.py:20: AssertionError\n'+'FAILED test_routes.py::test_home\n'.repeat(120)
+ assert.match(evidence(log),/404 == 200/)
+ assert.ok(evidence(log).length<400)
+ assert.throws(()=>revise('foo foo',[{before:'foo',after:'new'}]))
+ assert.equal(revise('a$b',[{before:'$b',after:'$&'}]),'a$&')
+})
+
+import {exceptionSite} from './blueprint.mjs'
+test('separate a genuine exception site from an assertion failure',()=>{
+ const files={'api/main.py':sources['main.py']}
+ assert.equal(exceptionSite('api/main.py:5: AssertionError',files).type,'AssertionError')
+ assert.equal(exceptionSite('api/main.py:5: AttributeError',files).path,'api/main.py')
+ assert.equal(exceptionSite('outside.py:1: KeyError',files),null)
+})
+
+import {repairContext} from './blueprint.mjs'
+test('a repair request retrieves matching source neighborhoods instead of resending a large file',()=>{
+ const code=sources['main.py'].repeat(4)
+ const packet=repairContext(code,'assistant MODEL_PROTOCOL')
+ assert.ok(packet.includes('MODEL_PROTOCOL'))
+ assert.ok(packet.length<=3200)
+})
+
+import {lockedCases} from './blueprint.mjs'
+test('an assertion failure freezes regression inputs across subsequent edits',()=>{
+ const run={staged:{'test_trace.py':readFileSync('worker/test_trace.py','utf8'),...sources}}
+ const locked=lockedCases(run,'E AssertionError')
+ assert.deepEqual(locked,['test_trace.py'])
+ assert.deepEqual(lockedCases({...run,locked},'ok'),locked)
+})

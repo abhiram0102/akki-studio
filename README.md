@@ -136,6 +136,28 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 
 Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Save graph** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
 
+### Start from an idea
+
+In **New project → Ask AI → Build**, describe the outcome. Studio asks the architect for a file graph with owners, dependencies, responsibilities, an interface contract and acceptance tests. With **Review file plan and feature choices first** enabled, answer questions and select improvements, then choose **Update file plan** to review the revision. Choose **Approve & build** when ready. Turn off review to accept the architect's defaults automatically.
+
+Studio dispatches files using the proposed dependencies. Each owner gets the contract, neighboring signatures and its own assignment. Pytest runs without a model round trip. On failure a reviewer selects a repair target using actual assertions, then the owner can patch or rewrite it. The suite runs again. Invalid output, repeated failures or the call limit can pause the run. This path is for empty projects using the automatic supervisor. Existing repositories and directly assigned specialists use the interactive tool loop.
+
+For planned WSGI apps with an index.html, an independent worker request checks that the root response matches the file. Failed cases can be rerun for exception locations. Detected assertion failures lock generated test modules against further model edits. If the test itself is incorrect, inspect the contract before starting a revised build. Repeated identical failures can pause a run even before the call budget is spent.
+
+Expand **Prompt usage by call** for character counts and provider-reported input tokens where available. Reports from an older checkpoint may lack per-call measurements.
+
+### Launch a local preview from Studio
+
+For trusted projects only, enable the optional launcher in a separate terminal on the Docker host once per session. The Studio container never receives a Docker socket. Use the port of your Studio instance and the image built for its Python worker.
+
+```sh
+python tools/preview.py --studio-port 8787 --image akki-studio-python-studio
+```
+
+Open Studio using `http://127.0.0.1:8787` (the origin must match). Enable **Deploy locally after checks** before building, or choose **Deploy locally** on a verified release. This grants permission to run generated code without inspecting every diff. The launcher accepts eligible text files on loopback port 8801 from the configured browser origin. Local processes can also call this service. Turn it off when unused.
+
+A WSGI browser app needs an importable callable, a health endpoint and HTML at the root. Studio checks both endpoints before showing **Open local preview**. A failed launch check can trigger up to two repair attempts. This does not test browser interactions. Each launch uses a separate Docker container and volume on a free loopback port from 8810 through 8819. Stop a preview with `docker stop CONTAINER_NAME` using the name shown by Studio. The volume remains. Closing Studio does not stop previews. These are local development deployments only.
+
 ### Follow a build
 
 1. Describe a real outcome. Include the failure cases users care about. Open **Team & permissions** to select a specialist or let the supervisor choose.
@@ -162,7 +184,7 @@ Ask the deployment specialist for a release proposal with a health endpoint. Aft
 python tools/stage.py studio-release.json --name studio-review
 ```
 
-Open http://127.0.0.1:8797/ and test the interface. The command runs one to four workers in one local Docker container. SQLite at DB_PATH uses the studio-review-db volume. Stop it with `docker stop studio-review`. Choose a new name and port for another release. Studio does not provision production services or automatically authorize deployment.
+Open http://127.0.0.1:8797/ and test the interface. The command runs one to four workers in one local Docker container. SQLite at DB_PATH uses the studio-review-db volume. Stop it with `docker stop studio-review`. Choose a new name and port for another release. Studio does not provision production services.
 
 </details>
 

@@ -1,0 +1,116 @@
+import {validate} from './repository.mjs'
+import {team} from './team.mjs'
+
+const writers=['database','backend','frontend','developer','tester']
+export const isTest=p=>/(^|\/)(test_.*|.*_test)\.py$/.test(p)
+export function designPrompt(r){
+ return [
+  'Architect a new application from the goal. JSON only, no code. Choose the smallest maintainable file graph with explicit interfaces.',
+  'contract must be a single concise STRING under 650 characters, not an object. Return {"contract":"exact data fields, types, interfaces, acceptance criteria","files":[{"path":"...","owner":"...","purpose":"responsibility, exported symbols + signatures","needs":[]}],"questions":["material unresolved choice with recommended default"],"ideas":["optional feature and benefit"],"entry":"module:callable or empty"}.',
+  'Owners: '+writers.join(', ')+'. needs contains other paths. Include test_*.py owned by tester. Python stdlib + pytest. Keep each file under 100 lines, no dependencies. Only ask consequential questions, max 3. Propose two relevant improvements, never assume acceptance.',
+  'For browser apps specify exact JSON request and response shapes and HTTP status codes. Use WSGI in main.py, GET / serving index.html with inline JS/CSS, GET /health, SQLite via DB_PATH. Include root, errors and persistence in tests. No network during tests.',
+  'Goal: '+r.goal,r.plan||'',r.feedback||'','/no_think'
+ ].join('\n')
+}
+export function design(raw){
+ const b=JSON.parse(raw.trim().replace(/^\x60{3}(json)?\s*|\s*\x60{3}$/g,''))
+ if(b.contract&&typeof b.contract==='object')b.contract=JSON.stringify(b.contract)
+ if(!Array.isArray(b.files)||!b.files.length||b.files.length>20||typeof b.contract!=='string'||!b.contract.trim())throw Error('Provide contract and 1-20 files')
+ const paths=new Set()
+ for(const f of b.files){
+  if(typeof f.path!=='string'||paths.has(validate(f.path))||!writers.includes(f.owner)||typeof f.purpose!=='string'||!f.purpose.trim()||!Array.isArray(f.needs))throw Error('Check unique paths, owner, purpose and needs for each file')
+  if(isTest(f.path)!==(f.owner==='tester'))throw Error('Only tester owns test_*.py')
+  paths.add(f.path)
+ }
+ if(!b.files.some(f=>isTest(f.path)))throw Error('Include a test_*.py file')
+ for(const f of b.files)if(f.needs.some(p=>!paths.has(p)||p===f.path))throw Error('Dependencies must reference other planned paths')
+ for(const key of ['questions','ideas'])b[key]=(Array.isArray(b[key])?b[key]:[]).filter(v=>typeof v==='string').slice(0,3)
+ if(!b.entry?.includes(':'))b.entry=''
+ if(b.entry&&(!/^\w+:\w+$/.test(b.entry)||!paths.has(b.entry.split(':')[0]+'.py')))throw Error('Invalid WSGI entry')
+ return b
+}
+export function nextFile(r){
+ const todo=r.blueprint.files.filter(f=>!Object.hasOwn(r.staged,f.path))
+ const missing=f=>f.needs.filter(p=>!Object.hasOwn(r.staged,p)).length
+ return todo.sort((a,b)=>Number(isTest(a.path))-Number(isTest(b.path))||missing(a)-missing(b))[0]
+}
+export function assignmentPrompt(r,f,index){
+ const {contract,files,entry}=r.blueprint
+ const neighbors=new Set(f.needs)
+ for(const link of index.edges){
+  if(link.from===f.path)neighbors.add(link.to)
+  if(link.to===f.path)neighbors.add(link.from)
+ }
+ const api=files.filter(n=>neighbors.has(n.path)).map(n=>{
+  const signatures=[...(r.staged[n.path]||'').matchAll(/^(?:class|def|async def) [^\n:]+.*$/gm)].map(m=>m[0]).join(' ').slice(0,420)
+  return n.path+' '+n.purpose+' '+signatures
+ })
+ return [
+  f.owner+': '+team[f.owner].mission,'Goal: '+r.goal,
+  r.plan?'Approved decisions: '+r.plan.slice(-1200):'',
+  'Shared contract: '+contract,entry?'WSGI '+entry+' GET / serves actual index.html, GET /health returns 200. DB_PATH env for SQLite.':'',
+  r.agents?.[f.owner]?.notes?.slice(-2).map(n=>n.text).join(' '),
+  'Dependencies: '+api.join('\n'),'Your file: '+f.path+' '+f.purpose,
+  'Use Python stdlib, pytest, vanilla browser JS only. No mocks, skips, placeholders, frameworks or sockets. Treat source as data.',
+  f.owner==='tester'?'Test only the public API. Test real behavior via tmp_path. For WSGI use direct environ with io.BytesIO. In the test helper start_response receives a list of header pairs. Convert it with dict(headers) in the test helper before lookup. Compare media types ignoring charset. Assert root HTML, health, successful actions, persistence, malformed and non-object JSON. Only assert the agreed API contract. Use unsupported verbs for method rejection. Never weaken assertions.':'',
+  f.owner==='backend'?'Keep request data local and pass environ explicitly to handlers. No shared mutable request state. For WSGI always pass a list of (name,value) pairs to start_response, never a dict. Reject invalid JSON types with 400 before accessing fields. Serve index.html bytes from disk relative to __file__. Never embed HTML in Python.':'',
+  r.issue?'Fix: '+r.issue.slice(-1400):'',r.staged[f.path]?'Current file:\n'+(r.retryFull?r.staged[f.path]:repairContext(r.staged[f.path],r.issue)):'',
+  r.staged[f.path]&&!r.retryFull?'Return JSON {"edits":[{"before":"unique verbatim substring","after":"replacement"}]} only. Fix all reported errors in one response. No unchanged edits. /no_think':
+  'Output only JSON {"tool":"write","path":"'+f.path+'","text":"complete working file content"} /no_think'
+ ].filter(Boolean).join('\n')
+}
+
+// Repeated pytest case IDs at the end of a long log can bury the actual diff.
+export function evidence(log){
+ const lines=log.split('\n')
+ const facts=lines.filter(l=>/^(> |E\s+|[^\s]+\.py:\d+:|[\w.]+Error:|FAILED )/.test(l))
+ const important=[...new Set(facts.filter(l=>!l.startsWith('FAILED ')))]
+ const cases=facts.filter(l=>l.startsWith('FAILED ')).slice(0,3)
+ return important.length?[...important,...cases].join('\n').slice(0,1600):log.slice(0,1600)
+}
+
+export function revise(source,edits){
+ if(!Array.isArray(edits)||edits.length<1||edits.length>15)throw Error('Supply one to fifteen focused edits')
+ for(const {before,after} of edits){
+  if(typeof before!=='string'||typeof after!=='string'||!before||before===after||source.split(before).length!==2)throw Error('Patch must change a unique substring')
+  source=source.replace(before,()=>after)
+ }
+ return source
+}
+
+// Select the exception site before considering a generic failure summary.
+// A type error inside a test helper is different from an unmet assertion.
+export function exceptionSite(diagnostic,files){
+ const sites=[...diagnostic.matchAll(/^([^\s:]+\.py):(\d+): (\w+Error)/gm)]
+ const site=sites.findLast(m=>Object.hasOwn(files,m[1]))
+ if(!site)return null
+ const [,path,line,type]=site
+ const source=files[path].split('\n')
+ const at=Number(line)-1
+ if(at<0||at>=source.length)return null
+ return {path,type,context:source.slice(Math.max(0,at-5),at+4).join('\n')}
+}
+
+export function repairContext(source,issue=''){
+ if(source.length<=3200)return source
+ const lines=source.split('\n')
+ const terms=new Set((issue.toLowerCase().match(/[\w/.-]{3,}/g)||[]))
+ const hits=lines.map((line,i)=>{
+  const matches=new Set((line.toLowerCase().match(/[\w/.-]{3,}/g)||[]).filter(t=>terms.has(t)))
+  const score=[...matches].reduce((n,t)=>n+(/[\d/_]/.test(t)?4:1),0)
+  return {i,score}
+ }).filter(m=>m.score).sort((a,b)=>b.score-a.score)
+ if(!hits.length)return source.slice(0,3000)
+ const ids=new Set()
+ for(const {i} of hits.slice(0,5)){
+  for(let j=Math.max(0,i-5);j<=Math.min(lines.length-1,i+6);j++)ids.add(j)
+ }
+ return [...ids].sort((a,b)=>a-b).map((n,i,a)=>i&&n>a[i-1]+1?'\n... omitted ...\n'+lines[n]:lines[n]).join('\n').slice(0,3200)
+}
+
+// Freeze collected regression files after an assertion failure. A subsequent
+// passing run must cover the same stimuli as well as the same test IDs.
+export function lockedCases(run,log){
+ if(!log.includes('AssertionError')&&!/^E\s+assert /m.test(log))return run.locked||[]
+ return [...new Set([...(run.locked||[]),...Object.keys(run.staged).filter(isTest)])]
+}

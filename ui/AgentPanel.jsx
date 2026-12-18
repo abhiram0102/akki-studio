@@ -53,6 +53,26 @@ export function AgentPanel({workspace,files,focus}){
  const {mode,run,goal=''}=session
  const [busy,wait]=useState(false),[error,fail]=useState('')
  const ctrl=useRef()
+ const [review,reviewFirst]=useState(true),[auto,autoDeploy]=useState(false)
+ const fresh=mode==='Build'&&!Object.values(files).some(Boolean)
+ async function deploy(draft,signal){
+  const source=Object.fromEntries(Object.entries({...files,...draft.staged}).filter(([p,v])=>eligible(p,v)))
+  const req=await fetch('http://127.0.0.1:8801/preview',{method:'POST',signal,credentials:'omit',
+   headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify({...draft.release,files:source})})
+  const data=await req.json()
+  signal.throwIfAborted()
+  if(req.status===422&&draft.blueprint)return {...draft,issue:data.error,verified:false,status:'running',release:null,
+    events:[...draft.events,{actor:'deployment',tool:'preview',failed:true,result:data.error}]}
+  if(!req.ok||!Number.isInteger(data.port)||data.port<8810||data.port>8819)throw Error(data.error||'Preview unavailable')
+  return {...draft,preview:{port:data.port,name:data.name},events:[...draft.events,{actor:'deployment',tool:'preview',result:'GET / and health returned 200 on port '+data.port}]}
+ }
+ async function previewNow(){
+  const controller=new AbortController()
+  ctrl.current=controller;wait(true);fail('')
+  try{update({run:await deploy(run,controller.signal)})}
+  catch(e){fail(e.message+' Check the local preview launcher.')}
+  finally{wait(false)}
+ }
  const [online,allow]=useState(false)
  const [delegate,assign]=useState('')
  useEffect(()=>()=>ctrl.current?.abort(),[files])
@@ -64,16 +84,30 @@ export function AgentPanel({workspace,files,focus}){
   try{
    let next=resume?{...run,status:'running',report:'',verified:goal.trim()?false:run.verified,events:goal.trim()?[...run.events,{tool:'user',result:goal}]:run.events}:startRun(mode,goal,focus,session.plan)
    if(!resume&&session.memory)next={...next,...session.memory}
-   if(delegate&&!next.active)next=assignment(next,delegate,goal||next.goal)
+   if(delegate&&!next.active&&!next.blueprint)next=assignment(next,delegate,goal||next.goal)
+   if(!resume&&fresh&&!delegate)next={...next,planning:true,reviewPlan:review}
+   if(resume&&run.status==='question'&&run.blueprint&&goal.trim()){
+    next={...next,planning:true,blueprint:null,reviewPlan:true,plan:[run.plan,run.blueprint.contract,'User decisions: '+goal].filter(Boolean).join('\n')}
+   }
+   if(resume&&run.status==='paused'&&goal.trim())next={...next,goal:(run.goal+'\n'+goal).slice(-4000)}
+   if(resume&&run.status==='review'&&goal.trim())next={...next,blueprint:null,preview:null,release:null}
    assign('')
    update({goal:'',run:next})
-   await work(next,files,{
+   const options={
     signal:controller.signal,budget:32,
     lookup:online?(body,signal)=>api('reference','POST',body,signal):undefined,
     model:(body,signal)=>api('assistant','POST',body,signal),
     execute:(body,signal)=>api('python-studio','POST',body,signal),
     save:async state=>{controller.signal.throwIfAborted();update({run:state})}
-   })
+   }
+   for(let attempt=0;attempt<=2;attempt++){
+    const draft=await work(next,files,options)
+    if(!auto||!draft.release||!draft.verified||draft.status!=='review')break
+    next=await deploy(draft,controller.signal)
+    update({run:next})
+    if(next.preview)break
+    if(attempt===2)throw Error('Preview failed after two repairs. Review deployment output.')
+   }
   }catch(e){fail(controller.signal.aborted?'Stopped at the last checkpoint.':e.message)}
   finally{wait(false)}
  }
@@ -95,7 +129,20 @@ export function AgentPanel({workspace,files,focus}){
     </div>
     <details><summary>Project goal</summary><strong>{run.goal}</strong></details>
     <small>{run.model} {run.metered>0&&(' · '+run.tokens.toLocaleString()+' input tokens reported across '+run.metered+' calls')}</small>
+    {run.usage?.length>0&&<details><summary>Prompt usage by call</summary>
+     {run.usage.map(u=><small key={u.call} style={{display:'block'}}>#{u.call} / {u.actor} {u.path} / {u.chars.toLocaleString()} chars {u.tokens!=null?' / '+u.tokens+' input tokens':''}</small>)}
+     <p>Includes instructions, selected context and tool results. Characters are not tokens.</p>
+    </details>}
     {run.counts&&<small>Last context · {run.counts.graphChars.toLocaleString()} graph characters · {run.counts.sourceChars.toLocaleString()} source characters indexed</small>}
+    {run.blueprint&&<div className="filePlan">
+     <strong>File plan</strong>
+     {run.blueprint.files.map(f=><details key={f.path} open={run.status==='question'}><summary>{run.staged[f.path]?'Written':run.target===f.path?'Working':'Planned'} / {f.path} / {f.owner}</summary>
+     <p>{f.purpose}</p>{!!f.needs.length&&<small>Uses {f.needs.join(', ')}</small>}</details>)}
+     {run.status==='question'&&<><p>{run.blueprint.contract}</p>
+      {run.blueprint.questions.map(q=><p key={q}>{q}</p>)}
+      {!!run.blueprint.ideas.length&&<strong>Optional improvements</strong>}{run.blueprint.ideas.map(q=><label key={q}><input type="checkbox" checked={goal.split('\n').includes(q)} onChange={e=>update({goal:(e.target.checked?[goal,q]:goal.split('\n').filter(l=>l!==q)).filter(Boolean).join('\n')})}/> {q}</label>)}
+      <small>Enter decisions below or build with the suggested defaults. Optional features require your approval.</small></>}
+    </div>}
     {!!Object.keys(run.agents||{}).length&&<details><summary>Specialist memory</summary>
      {Object.entries(run.agents).map(([key,a])=><details key={key}><summary>{key} · {a.status} · {a.calls} calls</summary>
       <p>{a.goal}</p><small>{team[key].tools.join(' · ')}</small>
@@ -107,11 +154,12 @@ export function AgentPanel({workspace,files,focus}){
      <summary>{e.actor&&e.actor+' · '}{e.tool} {e.path} {e.failed?' · check failed':''}</summary><pre>{e.result}</pre>
     </details>)}
     {run.report&&<><small>Model summary · verify against the tool log</small><pre>{run.report}</pre></>}
-    {run.release&&<p>Staging proposal only. Deployment has not been verified by this session.</p>}
+    {run.preview?<p><a href={'http://127.0.0.1:'+run.preview.port+'/'} target="_blank" rel="noreferrer">Open local preview</a> / {run.preview.name} / health and home passed at launch</p>:run.release&&<p>Local preview pending.</p>}
     {changed.map(p=><details key={p}><summary>Diff · {p}</summary><pre>{createPatch(p,files[p]||'',run.staged[p])}</pre></details>)}
     {build&&<p>{run.verified?'Pytest passed for this draft. Review coverage and deployment requirements.':'No current passing test run.'}</p>}
     {ready&&!build&&<button className="primary" onClick={()=>update({mode:'Build',memory:persistentMemory(run),plan:run.report,goal:run.goal,run:null})}>Use plan in Build</button>}
     {ready&&build&&run.verified&&<>
+     {run.release&&!run.preview&&!busy&&<button onClick={previewNow}>Deploy locally</button>}
      {run.release&&<details><summary>Local release · {run.release.replicas} workers</summary>
       <p>Review all source files first. Includes eligible project text and code. Uses Docker on loopback with a dedicated SQLite volume.</p>
       <button onClick={()=>releaseBundle(files,run)}>Export staging bundle</button>
@@ -122,8 +170,11 @@ export function AgentPanel({workspace,files,focus}){
     </>}
    </>}
    {error&&<p role="alert">{error}</p>}
+   {!busy&&fresh&&!run&&<label><input type="checkbox" checked={review} onChange={e=>reviewFirst(e.target.checked)}/> Review file plan and feature choices first</label>}
+   {!busy&&build&&!ready&&<><label><input type="checkbox" checked={auto} onChange={e=>autoDeploy(e.target.checked)}/> Deploy locally after checks</label>
+    {auto&&<small>Trusted code only. Sends eligible project files to the local Docker launcher on port 8801. Starts a persistent loopback preview for WSGI web apps.</small>}</>}
    {!busy&&<details><summary>Team &amp; permissions</summary>
-    {!run?.active&&<select aria-label="Assign specialist" value={delegate} onChange={e=>assign(e.target.value)}>
+    {!run?.active&&!run?.blueprint&&<select aria-label="Assign specialist" value={delegate} onChange={e=>assign(e.target.value)}>
       <option value="">Supervisor chooses</option>
       {Object.keys(team).map(k=><option key={k} value={k}>{k}</option>)}
     </select>}
@@ -136,7 +187,7 @@ export function AgentPanel({workspace,files,focus}){
    <div className="agentActions">
     {busy?<button onClick={()=>ctrl.current.abort()}>Stop</button>:<>
      {run&&<button onClick={()=>{if(confirm('Discard this agent checkpoint and its proposed changes?')){fail('');update({goal:run.goal,run:null,plan:'',memory:persistentMemory(run)})}}}>Reset</button>}
-     <button className="primary" disabled={!run&&!goal.trim()||ready&&!goal.trim()} onClick={()=>launch(!!run)}>{run?'Continue':build?'Build & test':'Create plan'}</button>
+     <button className="primary" disabled={!run&&!goal.trim()||ready&&!goal.trim()} onClick={()=>launch(!!run)}>{run?.blueprint&&run.status==='question'?(goal.trim()?'Update file plan':'Approve & build'):run?'Continue':build?'Build & test':'Create plan'}</button>
     </>}
    </div>
    <small>Save graph to keep this checkpoint in this browser.</small>

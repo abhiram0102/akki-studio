@@ -112,6 +112,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  const manifest='.akki/artifact-links.json'
  const [expanded,toggle]=useState(new Set()),[base,basePath]=useState('')
  const [files,set]=useState(initial),[path,select]=useState(Object.keys(initial)[0]),[label,title]=useState(name)
+ const latest=useRef(files);latest.current=files
  const [sourceOnly,restrict]=useState(false),[importNote,report]=useState('')
  const [flow,setFlow]=useState(false)
  const [open,expand]=useState(new Set()),[active,pick]=useState(''),[query,search]=useState(''),[detail,level]=useState(true),[assets,filter]=useState(false)
@@ -174,12 +175,15 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   })
   return()=>cancelAnimationFrame(frame)
  },[path,active,open,visible])
- function saveGraph(g=draftGraph){
+ async function saveGraph(g=draftGraph){
   stash(g)
-  return shelf.save({session,files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
+  const id=await shelf.save({session,files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
+  if(id&&latest.current===files)mark(false)
+  return id
  }
- async function reopen(id){
-  if(dirty&&!window.confirm('Replace the unsaved draft with this saved graph?'))return
+ const [switchTo,requestSwitch]=useState('')
+ async function reopen(id,confirmed=false){
+  if(dirty&&!confirmed){requestSwitch(id);return}
   const snap=await shelf.read(id)
   enter();setFlow(false);commit(snap.files,snap.path);setSession(snap.session||{mode:"Ask"});title(snap.label);bind(snap.links);edit(snap.input);basePath(snap.base)
   arrange(snap.layout);toggle(new Set(snap.expanded));stash(snap.graph);trace(!!snap.graph)
@@ -375,6 +379,9 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  <button disabled={busy} onClick={()=>run('suite')}><FlaskConical/>Test repository</button></nav>
  {steps.length>0&&<nav>{steps.map(([mod,fn],i)=><React.Fragment key={i}>{i?'→':''}<button title="Remove from path" onClick={()=>queue(steps.filter((_,j)=>j!==i))}>{mod}.{fn} ×</button></React.Fragment>)}<button onClick={()=>queue([])}>Clear</button></nav>}
  <pre>{busy?'Working…':log}</pre></article>
+ {switchTo&&<div className="shade"><div role="dialog"><p>Replace the unsaved draft with {switchTo}?</p>
+ <button onClick={()=>requestSwitch('')}>Keep editing</button>
+ <button onClick={()=>{requestSwitch('');job(()=>reopen(switchTo,true))}}>Replace draft</button></div></div>}
  {modal&&<div className="shade"><form onSubmit={submit}><b>{modal}</b>{log.startsWith('Error:')&&<p>{log}</p>}
  {modal==='Remove'?<p>Remove {path} from this snapshot?</p>:<input required autoFocus aria-label={modal} value={value} placeholder={modal==='New file'?'src/helpers.py':modal==='Rename function'?'New identifier':'Describe your change'} onChange={e=>type(e.target.value)}/>}
  <small>{modal==='Rename function'?'Review direct imports and calls. Dynamic references and shadowing require manual checks.':modal==='AI edit'?'Sends the selected function to your configured model.':''}</small>

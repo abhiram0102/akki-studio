@@ -13,6 +13,7 @@ export function useShelf(){
    await dbAction('readwrite',s=>s.add({...snapshot,id}))
    await refresh()
    say('Saved in this browser')
+   return id
   }catch(e){say('Save failed · '+e.message)}
  }
  async function read(id){
