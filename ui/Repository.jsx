@@ -1,3 +1,4 @@
+import {persistentMemory} from './team.mjs'
 import {javascript} from '@codemirror/lang-javascript'
 import {RepoAssistant} from './RepoAssistant.jsx'
 import {Sparkles,WrapText,PanelLeftClose,PanelLeftOpen,Trash2,RefreshCcw,Braces} from 'lucide-react'
@@ -103,7 +104,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  function launch(explore){
   if(dirty&&!window.confirm('Replace your current unsaved draft?'))return
   const next=explore?{'main.py':mainSource,'python_studio.py':runtimeSource,'request_trace.py':traceSource}:{'main.py':''}
-  commit(next,'main.py');title(explore?'Studio API':'Untitled');enter();queryReset()
+  commit(next,'main.py');setSession({mode:'Ask'});title(explore?'Studio API':'Untitled');enter();queryReset()
   setFlow(false);level(!explore);expand(new Set());toggle(new Set());bind({});arrange({});stash(null);queue([]);basePath('');edit('{}');mark(false);print(explore?'Select a connection to inspect its source.':'Ready to run main.py')
  }
  const [requests,capture]=useState(false),[layout,arrange]=useState({}),[draftGraph,stash]=useState(null)
@@ -186,7 +187,10 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  }
  function queryReset(){search('');filter(false);focus('');pick('');level(false)}
  function commit(next,p=path){
-  if(next!==files)setSession({mode:'Ask'})
+  if(next!==files)setSession(s=>{
+   const memory=s.run?persistentMemory(s.run):s.memory
+   return {mode:'Ask',memory:memory?{...memory,revision:memory.revision+1}:undefined}
+  })
   undo({files,path,links,label,steps,layout,draftGraph,base});if(next!==files&&draftGraph&&Object.keys(next).length!==Object.keys(files).length)stash(null);shelf.say('');mark(true);set(next);select(p);preview(null)
  }
  function restore(){
@@ -229,7 +233,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     commit({...files,...incoming},keys[0])
    }else{
     const start=startFile(incoming)
-    enter();report(keys.length+(keys.length===1?' file':' files')+' imported'+(entries.length<list.length?' · '+(list.length-entries.length)+' excluded':''));level(keys.length===1);commit(incoming,start)
+    enter();report(keys.length+(keys.length===1?' file':' files')+' imported'+(entries.length<list.length?' · '+(list.length-entries.length)+' excluded':''));level(keys.length===1);commit(incoming,start);setSession({mode:'Ask'})
     title(mode==='folder'?list[0].webkitRelativePath.split('/')[0]:list[0].name.replace(/\.zip$/i,''))
     bind(associations);stash(null);arrange({});focus('');queue([]);basePath('');toggle(new Set());search('');filter(false)
     const opened=new Set()

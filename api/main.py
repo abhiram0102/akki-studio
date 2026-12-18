@@ -6,6 +6,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from request_trace import install_request_trace
 from python_studio import install_python
+from reference import install_reference
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 install_request_trace(app, root=os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,7 @@ async def local_client(request: Request):
 
 
 install_python(app,local_client)
+install_reference(app,local_client)
 
 
 class Question(BaseModel):

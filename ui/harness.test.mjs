@@ -57,3 +57,43 @@ test('accept one native Qwen action and reject ambiguous multi-action output',()
  assert.deepEqual(decodeAction(call),{tool:'read',path:'main.py',text:'1'})
  assert.equal(decodeAction(call+call),undefined)
 })
+import {team,assignment,permissions,handBack,updateAgent,recall,persistentMemory,releaseSpec} from './team.mjs'
+import {calculate,inspectUI} from './agentTools.mjs'
+
+test('specialists use isolated notes, shared summaries and revision-aware recall',()=>{
+ const root=startRun('Build','Review SQLite concurrency')
+ const a=assignment(root,'database','Identify the write model')
+ const saved=updateAgent(a,{notes:[{revision:0,text:'private detail'}]})
+ const next=handBack(saved,'SQLite serializes writes')
+ const b=assignment(next,'operations','Estimate throughput')
+ assert.equal(recall(b).notes.length,0)
+ assert.ok(JSON.stringify(recall(b)).includes('serializes writes'))
+ assert.ok(!JSON.stringify(recall(b)).includes('private detail'))
+ const memory=structuredClone(persistentMemory(next))
+ const resumed=assignment({...root,...memory},'database','Check indexes')
+ assert.equal(recall(resumed).notes[0].text,'private detail')
+ assert.throws(()=>assignment(resumed,'math','Capacity'))
+ assert.throws(()=>assignment(root,'constructor','test'))
+})
+test('specialist permissions intersect mode and role',()=>{
+ const tools=['read','write','patch','lookup','sql','calculate','release','pytest']
+ const access=name=>permissions(assignment(startRun('Build','Project'),name,'Assess'),tools)
+ assert.deepEqual(access('research'),['read','lookup'])
+ assert.deepEqual(access('database'),['read','write','patch','sql','pytest'])
+ assert.deepEqual(access('deployment'),['read','calculate','release','pytest'])
+ assert.deepEqual(access('math'),['read','calculate'])
+ for(const role of Object.keys(team))assert.deepEqual(permissions({active:role},['read']),['read'])
+})
+test('arithmetic checks reject execution and non-finite results',()=>{
+ assert.equal(calculate('24*(8*60/15)'), '768')
+ assert.throws(()=>calculate('Math.random()'))
+ assert.throws(()=>calculate('1/0'))
+})
+test('check real JS syntax and release boundaries',()=>{
+ const files={'requests.js':readFileSync('ui/requests.js','utf8'),...sources}
+ assert.equal(JSON.parse(inspectUI(files,'requests.js')).syntaxChecked,1)
+ const spec=JSON.stringify({health:'/health',replicas:2})
+ assert.equal(releaseSpec('main.py:application',spec,files).entry,'main:application')
+ assert.throws(()=>releaseSpec('missing:application',spec,files))
+ assert.throws(()=>releaseSpec('main:application',JSON.stringify({health:'https://localhost/',replicas:5}),files))
+})

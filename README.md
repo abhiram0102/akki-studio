@@ -129,12 +129,42 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 | LangGraph mode | What the model can do | Your controls |
 | --- | --- | --- |
 | **Ask** | Explain source, inspect a Python call graph and reuse up to two recent exchanges on the same selection. | Preview context and control trace sharing. |
-| **Plan** | Inspect the project and consult reviewer, tester or operations roles with separate notes. | Refine requirements or **Use plan in Build**. Planning cannot edit or run files. |
+| **Plan** | Inspect the project and consult specialists with separate notes. | Refine requirements or **Use plan in Build**. Planning cannot edit or run files. |
 | **Build** | Create and revise multiple files, run Python scripts and pytest, inspect failures and retry. | Start only on trusted code. Stop, add guidance, review diffs and apply explicitly. |
 
 **Try a measurable goal.** Ask for a CLI that totals expense CSVs by category using Decimal, rounds final totals half up, rejects non-finite values and prints sorted output. Require tests and try additional inputs yourself.
 
-Each Plan or Build invocation has a 14-call budget including consultations. **Continue** resumes the checkpoint. **Save graph** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
+Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Save graph** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
+
+### Follow a build
+
+1. Describe a real outcome. Include the failure cases users care about. Open **Team & permissions** to select a specialist or let the supervisor choose.
+2. Watch the tool log. Expand **Specialist memory** to inspect assignments and reports. Each LangGraph specialist has its own goal, notes and permitted tools. The supervisor delegates one assignment at a time, with up to nine calls per assignment. Several roles can work on the same draft over successive turns.
+3. Expand **pytest** to check the actual results. Compare the diffs with your acceptance criteria. A green API suite can still miss a broken home page. **Continue** lets you request a regression test or a fix.
+4. Save a checkpoint before applying the files. Use **Test repository** to rerun the applied project.
+
+| Specialist | Work it can do |
+| --- | --- |
+| Architect, research, math | Define contracts, retrieve allowlisted documentation when enabled, check calculations |
+| Developer, database, backend | Integrate code, evaluate SQLite statements, implement and test services |
+| Frontend | Edit the interface and inspect scripts and API references statically |
+| Tester, reviewer | Write regression tests, run checks and report defects |
+| Operations, deployment | Assess capacity and propose a local WSGI release |
+
+The context count measures selected graph characters. It excludes instructions, memory, tool results and subsequent model calls. It does not measure billed token savings. Notes are scoped to the specialist inside Studio. Anyone with access to the saved project may read them.
+
+<details>
+<summary><strong>Run a reviewed WSGI release locally</strong></summary>
+
+Ask the deployment specialist for a release proposal with a health endpoint. After tests pass, open **Local release** and export the staging bundle. Review every included file for secrets and unsafe code. From the Studio checkout with the worker image built, run:
+
+```sh
+python tools/stage.py studio-release.json --name studio-review
+```
+
+Open http://127.0.0.1:8797/ and test the interface. The command runs one to four workers in one local Docker container. SQLite at DB_PATH uses the studio-review-db volume. Stop it with `docker stop studio-review`. Choose a new name and port for another release. Studio does not provision production services or automatically authorize deployment.
+
+</details>
 
 The model sees ranked paths, graph excerpts, recent results and additional files or logs requested by tools. Long plans and large source files may be truncated. Use only projects safe to share with the configured provider. Build runs eligible text files from the project root. Binary fixtures, extra dependencies and non-Python runtimes can require separate verification.
 

@@ -137,3 +137,6 @@
 .repo .agentActions{display:flex;gap:8px;justify-content:flex-end}
 .repo .agentBody form{display:grid;gap:7px}
 .repo .assistantScroll .assistantTools{min-height:calc(100% - 105px)}
+.repo .agentBody select{width:100%;margin:10px 0}.repo .agentBody input[type=checkbox]{width:auto}.repo .agentBody details details{margin-top:6px;background:#0e1d30}
+
+.repo .agentProgress{position:sticky;top:0;z-index:2;background:#102436;padding:10px 12px;border-left:3px solid #68dbc3;overflow-wrap:anywhere}.repo .agentProgress p{margin:0 0 4px}.repo .agentProgress small{display:block}
