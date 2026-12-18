@@ -148,6 +148,14 @@ For planned WSGI apps with an index.html, an independent worker request checks t
 
 Expand **Prompt usage by call** for character counts and provider-reported input tokens where available. Reports from an older checkpoint may lack per-call measurements.
 
+### Customize specialists and inspect their work
+
+Open **Ask AI → Plan or Build → Agent instructions & artifacts**. Select a role and edit its Markdown before the run. **Save graph** keeps those project settings in this browser. The source defaults live in [ui/agents](ui/agents). The browser bundles the defaults at build time. Role permissions remain in [team.mjs](ui/team.mjs) and cannot be elevated by editing a manual.
+
+Each call uses the selected mission and a review or handoff section, with up to two relevant prior evidence records. Studio also selects up to two [engineering guides](ui/guides) by explicit topic matches for retrieval, events, storage, scaling, identity and integrations. The usage report lists selected guide names and retrieved IDs. Run artifacts include a file contract, named acceptance evidence, per-role assignments, diffs, a review timeline, available tool output and deployment status. The record history is bounded to 150 items and the recent event log to 50. **Export Markdown ZIP** creates a separate local package. It can contain source code and diagnostics. Inspect it before sharing.
+
+Studio checks planned Python files for syntax errors and common incomplete implementations before testing. These checks cannot establish semantic correctness. If a repair regresses the suite, you can restore a higher-scoring draft and rerun verification. Passing case counts alone do not establish product quality.
+
 ### Launch a local preview from Studio
 
 For trusted projects only, enable the optional launcher in a separate terminal on the Docker host once per session. The Studio container never receives a Docker socket. Use the port of your Studio instance and the image built for its Python worker.

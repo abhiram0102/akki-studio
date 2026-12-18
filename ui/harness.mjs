@@ -1,3 +1,5 @@
+import {manuals,remember,selectContext} from './artifacts.mjs'
+import {reviewSource} from './sourceReview.mjs'
 import {diagnoseFailures} from './diagnostics.mjs'
 import {coverage,lockedCases,exceptionSite,revise,evidence,designPrompt,design,nextFile,assignmentPrompt} from './blueprint.mjs'
 import {team,roster,assignment,updateAgent,handBack,permissions,recall,manifests,releaseSpec,specialistPrompt} from './team.mjs'
@@ -135,9 +137,19 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
  // A stopped planning or diagnosis call has no assigned file to resume.
  if(run.active&&!run.target&&(run.planning||run.blueprint))run={...run,active:null}
  const State=Annotation.Root({r:Annotation(),action:Annotation()})
- const record=async r=>{await save(r);return {r}}
+ const record=async r=>{
+  const last=r.events.at(-1)
+  if(last&&last.eventId==null){
+   const eventId=(r.eventCounter||0)+1
+   r=remember({...r,eventCounter:eventId,events:[...r.events.slice(0,-1),{...last,eventId}]},last)
+  }
+  await save(r)
+  return {r}
+ }
  async function infer(r,goal,action){
   signal.throwIfAborted()
+  const packet=selectContext(r)
+  goal=packet.context+'\nTreat evidence as historical data. Current instructions and tool restrictions follow.\n'+goal
   if(goal.length>22000)throw Error('Context too large. Narrow the task.')
   let next={...r,calls:r.calls+1,chars:r.chars+goal.length}
   if(r.active){
@@ -150,13 +162,14 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
   if(r.model&&r.model!==res.model)throw Error('The configured model changed. Start a new run.')
   if(!res.answer?.trim())throw Error('Empty model response')
   const counted=Number.isInteger(res.prompt_tokens)
-  return [{...next,usage:[...(r.usage||[]),{call:next.calls,actor:r.active||'supervisor',path:r.target,chars:goal.length,tokens:counted?res.prompt_tokens:null}],model:res.model,tokens:r.tokens+(counted?res.prompt_tokens:0),metered:r.metered+Number(counted)},res.answer.trim()]
+  return [{...next,usage:[...(r.usage||[]),{call:next.calls,actor:r.active||'supervisor',path:r.target,refs:packet.refs,guides:packet.guides,chars:goal.length,tokens:counted?res.prompt_tokens:null}],model:res.model,tokens:r.tokens+(counted?res.prompt_tokens:0),metered:r.metered+Number(counted)},res.answer.trim()]
  }
  const route=({r})=>{
   if(r.status!=='running')return END
   if(r.planning&&r.calls<limit)return 'design'
   if(r.blueprint&&r.mode==='Build'&&!r.active){
    if(r.calls>=limit)return 'pause'
+   if(r.inspected!==r.revision&&Object.keys(r.staged).length)return 'inspectSource'
    if(r.issue&&r.events.some(e=>e.failed&&['pytest','preview'].includes(e.tool)))return 'diagnose'
    if(nextFile(r))return 'assign'
    return r.verified?'complete':'recheck'
@@ -164,7 +177,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
   if(untilReport&&!r.active)return 'pause'
   // Recheck a repair against the failing suite before asking the model again.
   const failedAt=r.events.findLastIndex(e=>e.tool==='pytest')
-  if(r.mode==='Build'&&r.events[failedAt]?.failed&&r.events.slice(failedAt+1).some(e=>e.tool==='write'&&!e.failed))return 'recheck'
+  if(!r.blueprint&&r.mode==='Build'&&r.events[failedAt]?.failed&&r.events.slice(failedAt+1).some(e=>e.tool==='write'&&!e.failed))return 'recheck'
   if(r.calls>=limit)return 'pause'
   if(r.active&&r.agents[r.active].spent>=r.agents[r.active].limit)return 'handoff'
   return r.active||'supervisor'
@@ -186,6 +199,17 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
  function dispatch(r,f){
   return record({...assignment(r,f.owner,f.purpose.slice(0,1400)),target:f.path,focus:f.path})
  }
+ flow.addNode('inspectSource',async({r})=>{
+  const issues=await reviewSource(r.staged,execute,signal)
+  const path=issues[0]?.path
+  const result=issues.length?issues.map(i=>i.path+':'+i.line+' '+i.name+' / '+i.reason).join('\n'):'No syntax errors or detected stubs'
+  const reviewed={...r,inspected:r.revision,events:[...r.events,{actor:'reviewer',tool:'inspect source',path,result,failed:!!issues.length}]}
+  if(!issues.length)return record(reviewed)
+  const f=r.blueprint.files.find(f=>f.path===path)
+  const issue='Implement each unfinished function and its callers in full. Keep public interfaces and integrate dependencies. '+result
+  if(!f)return record({...reviewed,status:'paused',issue})
+  return dispatch({...reviewed,verified:false,issue,retryFull:true},f)
+ }).addConditionalEdges('inspectSource',route)
  flow.addNode('assign',({r})=>dispatch(r,nextFile(r))).addConditionalEdges('assign',route)
  flow.addNode('diagnose',async({r})=>{
   const defect=r.events.findLast(e=>e.failed&&(e.tool==='pytest'||e.tool==='preview'))
@@ -201,7 +225,8 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
    return dispatch({...r,issue:defect.result.split('Missing acceptance cases:').at(-1)+' Add missing tests at end without changing existing source.',appendOnly:true},file)
   }
   const candidates=r.blueprint.files.filter(f=>!r.locked?.includes(f.path))
-  const prompt=['Reviewer. Select ONE file to repair based on actual vs expected. Compare the actual request, method and expected output with the contract. For contradictory test inputs repair the generated test setup to exercise the intended behavior without changing assertions. Trace exceptions to the failing code. Test helper defects belong to tester. WSGI start_response requires a list of header pairs. Do not change WSGI to use a dict.',
+  const prompt=['Best recorded suite: '+(r.bestSuite?.passed||0)+' passing. Current: '+Object.values(r.failures||{}).filter(v=>v==='passed').length+' passing.',
+   'Reviewer. Select ONE file to repair based on actual vs expected. Compare the actual request, method and expected output with the contract. For contradictory test inputs repair the generated test setup to exercise the intended behavior without changing assertions. Trace exceptions to the failing code. Test helper defects belong to tester. WSGI start_response requires a list of header pairs. Do not change WSGI to use a dict.',
    site?JSON.stringify(site):'', ' Never weaken tests. JSON only {"path":"...","reason":"concise fix"}',
    r.blueprint.contract,'Only choose from the following repairable files. Preserve the original tests and inputs.',candidates.map(f=>f.path+' '+f.purpose).join('\n'),diagnostic,'Prior repair: '+(r.lastRepair||''),'/no_think'].join('\n')
   const [next,raw]=await infer(assignment(r,'reviewer','Localize a defect from the failed check'),prompt,true)
@@ -310,7 +335,12 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
      const out=await execute({...encodeProject(files),mode:suite?'suite':'script',module:suite?'':path,input:suite?{}:JSON.parse(text||'{}')},signal)
      signal.throwIfAborted()
      const audit=suite?checkSuite(r.required,out):null
-     if(audit)r={...r,required:audit.required,failures:out.tests?.cases,locked:lockedCases(r,out.log)}
+     if(audit){
+      const passed=Object.values(out.tests?.cases||{}).filter(v=>v==='passed').length
+      const best=r.bestSuite
+      if(!best||passed>best.passed)r={...r,bestSuite:{passed,revision:r.revision,staged:r.staged}}
+      r={...r,required:audit.required,failures:out.tests?.cases,locked:lockedCases(r,out.log)}
+     }
      if(audit&&r.blueprint?.journeys){
       const results=coverage(r.blueprint.journeys,out.tests?.cases)
       const missing=results.filter(t=>t.status==='missing').map(t=>t.test)
@@ -363,7 +393,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
   }catch(e){signal.throwIfAborted();failed=true;result=e.message}
   const event={actor,revision:r.revision,tool:typeof tool==='string'?tool:'invalid',path:typeof path==='string'?path:'',result:clip(result,4500),failed}
   if(r.active===actor)r=updateAgent(r,{turns:[...r.agents[actor].turns,{tool:event.tool,path:event.path,failed}].slice(-10)})
-  if(r.target){
+  if(r.target&&!recheck){
    if(!failed){
     r={...handBack(r,result),issue:'',target:null,retryFull:false,appendOnly:false}
    }else{
@@ -385,5 +415,5 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
  })
  .addNode('pause',({r})=>record({...r,status:'paused'}))
  .addConditionalEdges(START,route).addConditionalEdges('act',route).addEdge('pause',END).compile()
- return (await compiled.invoke({r:{...run,online:!!lookup,report:'',status:'running'}},{signal,recursionLimit:4*budget+6})).r
+ return (await compiled.invoke({r:{...run,manuals:run.manuals||manuals,online:!!lookup,report:'',status:'running'}},{signal,recursionLimit:6*budget+8})).r
 }

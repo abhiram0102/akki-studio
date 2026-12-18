@@ -1,3 +1,5 @@
+import AgentArtifacts from './AgentArtifacts.jsx'
+import {remember,manuals} from './artifacts.mjs'
 import React,{useEffect,useRef,useState} from 'react'
 import {createPatch} from 'diff'
 import {api} from './api.mjs'
@@ -64,7 +66,8 @@ export function AgentPanel({workspace,files,focus}){
   if(req.status===422&&draft.blueprint)return {...draft,issue:data.error,verified:false,status:'running',release:null,
     events:[...draft.events,{actor:'deployment',tool:'preview',failed:true,result:data.error}]}
   if(!req.ok||!Number.isInteger(data.port)||data.port<8810||data.port>8819)throw Error(data.error||'Preview unavailable')
-  return {...draft,preview:{port:data.port,name:data.name},events:[...draft.events,{actor:'deployment',tool:'preview',result:'GET / and health returned 200 on port '+data.port}]}
+  const event={actor:'deployment',tool:'preview',result:'GET / and health returned 200 on port '+data.port}
+  return remember({...draft,preview:{port:data.port,name:data.name},events:[...draft.events,event]},event)
  }
  async function previewNow(){
   const controller=new AbortController()
@@ -83,6 +86,7 @@ export function AgentPanel({workspace,files,focus}){
   ctrl.current=controller;wait(true);fail('')
   try{
    let next=resume?{...run,status:'running',report:'',verified:goal.trim()?false:run.verified,events:goal.trim()?[...run.events,{tool:'user',result:goal}]:run.events}:startRun(mode,goal,focus,session.plan)
+   if(!resume)next={...next,manuals:{...manuals,...session.overrides}}
    if(!resume&&session.memory)next={...next,...session.memory}
    if(delegate&&!next.active&&!next.blueprint)next=assignment(next,delegate,goal||next.goal)
    if(!resume&&fresh&&!delegate)next={...next,planning:true,reviewPlan:review}
@@ -119,6 +123,7 @@ export function AgentPanel({workspace,files,focus}){
   <div className="askScene"><Landscape/><h2>{build?'Build':'Plan'} <em>with Studio</em></h2>
    <p>{build?'Isolated draft · Python checks':'Read-only · Architecture and trade-offs'}</p></div>
   <div className="agentBody">
+   <AgentArtifacts run={run} files={files} overrides={session.overrides} change={overrides=>update({overrides})}/>
    {!run&&<p>{build?'Describe the outcome and acceptance criteria. Build can send source excerpts and test output to your model, write draft files and run Python automatically. Use trusted code only.':'Start with your idea. The architect can explore source and consult specialists. No edits or execution.'}</p>}
    {session.plan&&<details><summary>Selected plan</summary><pre>{session.plan}</pre></details>}
    {run&&<>
@@ -127,6 +132,11 @@ export function AgentPanel({workspace,files,focus}){
     {recent&&<small>Latest {recent.actor||'user'} / {recent.tool} {recent.path} {recent.failed?' / check failed':''}</small>}
     {suite&&<small>{run.verified?'Current':'Last'} pytest / {suite.result.split('\n').filter(Boolean).at(-1)?.slice(0,100)}</small>}
     </div>
+    {run.bestSuite&&!busy&&!run.verified&&run.bestSuite.revision!==run.revision&&<details>
+     <summary>Best test result / {run.bestSuite.passed} passed at revision {run.bestSuite.revision}</summary>
+     <p>Restore the earlier source for review. Studio will rerun verification before release.</p>
+     <button onClick={()=>update({run:{...run,staged:run.bestSuite.staged,revision:run.revision+1,results:null,verified:false,release:null,preview:null,active:null,target:null,issue:'',status:'paused',events:[...run.events,{tool:'restore',result:'Restored r'+run.bestSuite.revision}]}})}>Restore best revision</button>
+    </details>}
     <details><summary>Project goal</summary><strong>{run.goal}</strong></details>
     <small>{run.model} {run.metered>0&&(' · '+run.tokens.toLocaleString()+' input tokens reported across '+run.metered+' calls')}</small>
     {run.usage?.length>0&&<details><summary>Prompt usage by call</summary>

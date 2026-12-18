@@ -163,3 +163,30 @@ test('acceptance cases require named evidence including every parameter',()=>{
  const cases={'file.py::test_read':'passed','file.py::test_save_as':'passed','file.py::test_bad[a]':'passed','file.py::test_bad[b]':'incomplete'}
  assert.deepEqual(coverage(plan,cases).map(c=>c.status),['passed','missing','failed'])
 })
+
+import {manuals,remember,selectContext,documents,customize} from './artifacts.mjs'
+test('load all Markdown profiles, select relevant handoffs, preserve tool boundaries and export evidence',()=>{
+ assert.deepEqual(Object.keys(manuals).sort(),[...Object.keys(team),'supervisor'].sort())
+ for(const [name,body] of Object.entries(manuals))assert.ok(customize(name,body)[name])
+ assert.throws(()=>customize('database','bad structure'))
+ const run=assignment(startRun('Build','Maintain persistence with SQLite'),'database','Check writes')
+ const files={'api/main.py':sources['main.py']}
+ const r=remember({...run,target:'api/main.py',staged:files},{actor:'backend',tool:'write',path:'api/main.py',result:'SQLite persistence'})
+ const packet=selectContext(r)
+ assert.deepEqual(packet.refs,[1])
+ assert.ok(packet.context.includes('transaction'))
+ assert.ok(!packet.context.includes('MODEL_HEADERS_FILE'))
+ const docs=documents(r)
+ assert.ok(docs['REVIEW.md'].includes('SQLite persistence'))
+ assert.ok(docs['changes/api/main.py.md'].includes('MODEL_HEADERS_FILE'))
+ assert.ok(docs['agents/database.md'].includes('Check writes'))
+ assert.ok(!docs['agents/database.md'].includes('MODEL_HEADERS_FILE'))
+})
+
+import {matchGuides} from './artifacts.mjs'
+test('retrieve only relevant engineering guides within budget',()=>{
+ assert.equal(matchGuides('RAG with hybrid search, reranker and SQLite')[0].id,'retrieval')
+ assert.equal(matchGuides('transaction and database migration')[0].id,'storage')
+ assert.equal(matchGuides('ordinary styling').length,0)
+ assert.equal(matchGuides('tenant queue latency SQLite RAG').length,2)
+})
