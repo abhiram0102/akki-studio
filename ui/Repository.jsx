@@ -18,7 +18,7 @@ import CM from '@uiw/react-codemirror'
 import {python} from '@codemirror/lang-python'
 import {oneDark} from '@codemirror/theme-one-dark'
 import {createPatch} from 'diff'
-import {api,gemma} from './api.mjs'
+import {api,askModel} from './api.mjs'
 import {analyze,dependencies,flatten,pack,readRepo,startFile,sourceEntry,raw,decode,encodeProject,validate,moduleName,renamePlan} from './repository.mjs'
 import './repository.css'
 
@@ -90,6 +90,11 @@ function Binary({path,data}){
 
 export default function Repository({initial,studioFiles,name,back,apply,visible}){
  const shelf=useShelf()
+ const [session,setSession]=useState({mode:'Ask'})
+ const workspace={session,setSession,applyBatch:changes=>{
+  commit({...files,...changes},Object.keys(changes)[0])
+  pick('');trace(false);talk(false);fold(false);print('Applied reviewed files to the browser draft. Export ZIP to keep your edits.')
+ }}
  const [ai,talk]=useState(false),[wrap,soft]=useState(false),[solo,isolate]=useState(false)
  const [cursor,locate]=useState([1,1])
  const [wide,widen]=useState(false),[compact,fold]=useState(false)
@@ -170,20 +175,22 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  },[path,active,open,visible])
  function saveGraph(g=draftGraph){
   stash(g)
-  return shelf.save({files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
+  return shelf.save({session,files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
  }
  async function reopen(id){
   if(dirty&&!window.confirm('Replace the unsaved draft with this saved graph?'))return
   const snap=await shelf.read(id)
-  enter();setFlow(false);commit(snap.files,snap.path);title(snap.label);bind(snap.links);edit(snap.input);basePath(snap.base)
+  enter();setFlow(false);commit(snap.files,snap.path);setSession(snap.session||{mode:"Ask"});title(snap.label);bind(snap.links);edit(snap.input);basePath(snap.base)
   arrange(snap.layout);toggle(new Set(snap.expanded));stash(snap.graph);trace(!!snap.graph)
   expand(new Set());queryReset();queue([]);mark(false);shelf.say('Opened saved graph')
  }
  function queryReset(){search('');filter(false);focus('');pick('');level(false)}
  function commit(next,p=path){
+  if(next!==files)setSession({mode:'Ask'})
   undo({files,path,links,label,steps,layout,draftGraph,base});if(next!==files&&draftGraph&&Object.keys(next).length!==Object.keys(files).length)stash(null);shelf.say('');mark(true);set(next);select(p);preview(null)
  }
  function restore(){
+  setSession({mode:'Ask'})
   basePath(previous.base);arrange(previous.layout);stash(previous.draftGraph);set(previous.files);select(previous.path);bind(previous.links);title(previous.label);queue(previous.steps);pick('');focus('');undo(null);mark(true)
  }
  async function job(action){
@@ -280,7 +287,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     preview(renamePlan(index,files,fn,value))
    }else if(modal==='AI edit'){
     const source=data.slice(node.from,node.to)
-    const result=await gemma('Return only the updated Python function without Markdown. Preserve indentation. '+value+'\n'+source,new AbortController().signal)
+    const result=await askModel('Return only the updated Python function without Markdown. Preserve indentation. '+value+'\n'+source,new AbortController().signal)
     const code=result.replace(/^`{3}(python|py)?\s*|\s*`{3}$/g,'').trimEnd()
     preview({[path]:data.slice(0,node.from)+code+data.slice(node.to)})
    }
@@ -303,7 +310,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  const compatible=Object.keys(files).length<=48&&Object.keys(files).every(k=>/^[a-zA-Z_]\w{0,60}\.(py|json|txt|csv|md|yaml|yml|xml|tsv|sql|toml|jsonl)$/.test(k)&&typeof files[k]==='string')&&Object.values(files).join('').length<=150000
  return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
  {requests&&<Requests index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
- {tracing&&<TraceView applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
+ {tracing&&<TraceView workspace={workspace} applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
  {home&&<Welcome openFolder={()=>folder.current.click()} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
  <header className="workspaceHead">
  <Signature home={()=>{report('');showHome(true)}}/>
@@ -321,7 +328,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  <input hidden type="file" ref={replace} onChange={e=>importFiles(e,'replace')}/>
  </header>
  <section>
- {ai&&!home&&<RepoAssistant key={path} path={path} index={index} files={files} fn={fn} close={()=>talk(false)} apply={(k,v)=>{commit({...files,[k]:v},k);pick('');talk(false);fold(false);print('Applied to draft. Review and run tests.')}}/>}
+ {ai&&!home&&<RepoAssistant workspace={workspace} key={path} path={path} index={index} files={files} fn={fn} close={()=>talk(false)} apply={(k,v)=>{commit({...files,[k]:v},k);pick('');talk(false);fold(false);print('Applied to draft. Review and run tests.')}}/>}
  <article className="mapPanel">{importNote&&<div role="status" className="mapInfo importStatus">{importNote}<button onClick={()=>report('')}>×</button></div>}<nav><button className={!flow&&!detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(false);filter(false)}}><Boxes/>Map</button>
  <button className={!flow&&detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(true);filter(false)}}><Files/>Files</button>
  <button className={flow?'tab':''} onClick={()=>{filter(false);setFlow(true)}}><Workflow/>Flow</button>

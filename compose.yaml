@@ -6,6 +6,8 @@ services:
     environment:
       MODEL_URL: ${MODEL_URL:-}
       MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_PROTOCOL: ${MODEL_PROTOCOL:-openai}
+      MODEL_JSON: ${MODEL_JSON:-0}
       MODEL_KEY: ${MODEL_KEY:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [python-studio]

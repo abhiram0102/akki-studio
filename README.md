@@ -124,6 +124,37 @@ Review exported files before merging them into your checkout. [See import, execu
 
 ## Ask AI
 
+Open **New project → Ask AI** to start from an idea, or select a symbol in a repository.
+
+| LangGraph mode | What the model can do | Your controls |
+| --- | --- | --- |
+| **Ask** | Explain source, inspect a Python call graph and reuse up to two recent exchanges on the same selection. | Preview context and control trace sharing. |
+| **Plan** | Inspect the project and consult reviewer, tester or operations roles with separate notes. | Refine requirements or **Use plan in Build**. Planning cannot edit or run files. |
+| **Build** | Create and revise multiple files, run Python scripts and pytest, inspect failures and retry. | Start only on trusted code. Stop, add guidance, review diffs and apply explicitly. |
+
+**Try a measurable goal.** Ask for a CLI that totals expense CSVs by category using Decimal, rounds final totals half up, rejects non-finite values and prints sorted output. Require tests and try additional inputs yourself.
+
+Each Plan or Build invocation has a 14-call budget including consultations. **Continue** resumes the checkpoint. **Save graph** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
+
+The model sees ranked paths, graph excerpts, recent results and additional files or logs requested by tools. Long plans and large source files may be truncated. Use only projects safe to share with the configured provider. Build runs eligible text files from the project root. Binary fixtures, extra dependencies and non-Python runtimes can require separate verification.
+
+The worker reports individual pytest cases. Missing, excluded, skipped or failed cases block Build approval. A change invalidates earlier passes. Review assertions, run independent tests and verify deployment assumptions.
+
+<details>
+<summary><strong>Create a Git review branch</strong></summary>
+
+For existing Git projects, download **Export changes for Git** outside the checkout and inspect it. Run from the clean checkout root using Python 3.12.
+
+```sh
+python /path/to/akki-studio/tools/review.py /path/to/studio-changes.json -m "Describe the change"
+```
+
+[The review utility](tools/review.py) compares changed files with HEAD and uses your configured author and a separate index to create a local review branch. Your checkout stays on its current branch. No remote changes occur.
+
+For a new repository, **Export Git history** supplies a two-commit fast-import stream containing eligible text files. Use a fresh repository and inspect for secrets before sharing.
+
+</details>
+
 **Start with a specific question.** Select a Python function, open **Ask AI** and expand **Context & sources**. Inspect the preview and adjust the budget before sending. File mode shares the beginning of the file. Function mode uses the call graph.
 
 > Try this on `bounded` after the replay exercise
@@ -141,6 +172,8 @@ Set these variables in an untracked `.env` beside `compose.yaml`. This example a
 MODEL_URL=http://host.docker.internal:11434/v1/chat/completions
 MODEL_NAME=gemma3:4b
 ```
+
+For OpenAI-compatible endpoints supporting structured output, set MODEL_JSON=1. For Studio endpoints accepting a goal and returning answer and model fields, set MODEL_PROTOCOL=studio. Studio checks the returned model against MODEL_NAME in this mode.
 
 If authentication is required, supply `MODEL_KEY` through your environment. Recreate the service with `docker compose up -d --force-recreate studio`. Keep credentials out of imported folders and version control.
 

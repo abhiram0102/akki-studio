@@ -123,3 +123,17 @@
 .repo .askCompose button.primary{margin-left:auto;background:#f7d398;color:#192337}
 @media(max-width:1030px){.repo .workspaceHead{gap:5px}.repo .workspaceHead .signature em{display:none}.repo .workspaceHead input:not([hidden]){font-size:13px;min-width:80px}.repo .traceHead{gap:5px}.repo .traceHead button{font-size:12px;padding:7px}.repo .traceHead b{font-size:19px}.repo .traceBody{grid-template-columns:minmax(0,1fr) 310px}.repo .graphBar button{font-size:12px;padding:5px}.repo .graphBar span{display:none}}
 @media(max-width:820px){.repo:not(.atHome){grid-template-rows:auto auto auto}.repo:not(.atHome).compact{grid-template-rows:auto auto 52px}.repo .traceBody{grid-template-columns:1fr;grid-template-rows:52% 48%}.repo .traceView{grid-template-rows:auto auto minmax(640px,1fr) auto auto;overflow:auto}.repo>section>.repoAssistant{min-height:470px}.repo.solo>section>.editorPanel{height:75dvh}.repo .workspaceHead .signature em{display:inline}.repo .traceHead b{display:none}}
+.repo .modeSwitch{display:flex;gap:4px;padding:6px 12px;background:#101d30;position:sticky;top:0;z-index:3}
+.repo .modeSwitch button{flex:1;border:0;background:transparent;color:#aabaD1}
+.repo .modeSwitch button[aria-pressed=true]{background:#3b3453;color:#f2dfff;box-shadow:inset 0 0 0 1px #836da9}
+.repo .agentBody{display:grid;gap:12px;padding:15px;font-size:13px;line-height:1.5;overflow-wrap:anywhere;color:#ccdae9}
+.repo .agentBody>*{min-width:0;margin:0}
+.repo .agentBody details{background:#14243a;padding:9px;border-radius:8px}
+.repo .agentBody summary{cursor:pointer;color:#aee4da}
+.repo .agentBody .issue summary,.repo .agentBody [role=alert]{color:#ffada7}
+.repo .agentBody pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;padding:9px;background:#0b1525}
+.repo .agentBody textarea,.repo .agentBody input{width:100%;padding:10px;color:#f3ecd9;background:#091526;border:1px solid #384662;border-radius:9px}
+.repo .agentBody textarea{min-height:115px;resize:vertical}
+.repo .agentActions{display:flex;gap:8px;justify-content:flex-end}
+.repo .agentBody form{display:grid;gap:7px}
+.repo .assistantScroll .assistantTools{min-height:calc(100% - 105px)}

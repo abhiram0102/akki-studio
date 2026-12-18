@@ -34,6 +34,38 @@ def restrict():
         raise RuntimeError('sandbox unavailable')
 
 
+# Record pytest outcomes separately from program output. In particular, never
+# infer that tests ran from a success-looking line printed by a project.
+SUITE = """
+import json, os, pytest, sys
+class Results:
+    def __init__(self):
+        self.cases = {}
+        self.excluded = 0
+
+    def pytest_collection_finish(self, session):
+        for item in session.items:
+            self.cases[item.nodeid] = 'pending'
+
+    def pytest_deselected(self, items):
+        self.excluded += len(items)
+
+    def pytest_collectreport(self, report):
+        if report.skipped:
+            self.excluded += 1
+
+    def pytest_runtest_logreport(self, report):
+        if report.failed or report.skipped or hasattr(report, 'wasxfail'):
+            self.cases[report.nodeid] = 'incomplete'
+        elif report.when == 'call' and report.passed and self.cases.get(report.nodeid) == 'pending':
+            self.cases[report.nodeid] = 'passed'
+
+results = Results()
+rc = pytest.main(['-q','-p','no:cacheprovider','--',sys.argv[2]],plugins=[results])
+os.write(int(sys.argv[1]),json.dumps(vars(results)).encode())
+sys.exit(rc)
+"""
+
 INVOKE = """
 import asyncio, importlib, inspect, json, sys
 module, name = sys.argv[1:]
@@ -79,7 +111,7 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
             if mode == 'suite':
                 if module and module not in files and not any(k.startswith(module+'/') for k in files):
                     raise ValueError()
-                cmd = ['-m','pytest','-q','-p','no:cacheprovider','--',module or '.']
+                cmd = None  # Set after allocating the result descriptor.
             elif mode == 'script':
                 if module not in files or not module.endswith('.py'):
                     raise ValueError()
@@ -102,13 +134,15 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
         start = time.monotonic()
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as events:
             tracing=mode=='trace'
+            if mode=='suite':
+                cmd=['-I','-c','import sys, pytest; sys.path.insert(0, ".")\n'+SUITE,str(events.fileno()),module or '.']
             if tracing:
                 cmd=['-c', Path(__file__).with_name('trace_job.py').read_text(), str(events.fileno())]
                 data=[steps,edges or [],data[1],parallel]
             src.write(json.dumps(data).encode())
             src.seek(0)
             proc = subprocess.Popen([sys.executable,'-B',*cmd],cwd=tmp,stdin=src,stdout=out,
-                stderr=out,pass_fds=(events.fileno(),) if tracing else (),env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':tmp,'PYTEST_DISABLE_PLUGIN_AUTOLOAD':'1',
+                stderr=out,pass_fds=(events.fileno(),) if tracing or mode=='suite' else (),env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':tmp,'PYTEST_DISABLE_PLUGIN_AUTOLOAD':'1',
                 'PYTHONUTF8':'1','LANGFUSE_TRACING_ENABLED':'false'},preexec_fn=restrict,start_new_session=True)
             timeout=False
             try:
@@ -138,7 +172,14 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
                 proc.wait()
             out.seek(0)
             log=out.read(40000).decode(errors='replace')
-            return dict(ok=proc.returncode==0 and not timeout,ms=round((time.monotonic()-start)*1000),
+            tests=None
+            if mode=='suite':
+                events.seek(0)
+                try:
+                    tests=json.load(events)
+                except (ValueError, OSError):
+                    pass
+            return dict(tests=tests,ok=proc.returncode==0 and not timeout,ms=round((time.monotonic()-start)*1000),
                         log='Timed out after 24 s' if timeout else log,mode=mode)
 
 

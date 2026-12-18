@@ -3,8 +3,9 @@ export async function api(path,method,body,signal){
  if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail||'Request failed')
  return res.json()
 }
-export async function gemma(goal,signal,onUsage){
+export async function askModel(goal,signal,onUsage,onModel){
  const response=await api('assistant','POST',{goal},signal)
+ if(response.model)onModel?.(response.model)
  if(Number.isInteger(response.prompt_tokens))onUsage?.(response.prompt_tokens)
  return response.answer
 }

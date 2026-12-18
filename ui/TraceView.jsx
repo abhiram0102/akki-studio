@@ -18,7 +18,7 @@ function position(ids,edges){
  dagre.layout(d)
  return new Map([...ids].map(id=>[id,{x:d.node(id).x-113,y:d.node(id).y-36}]))
 }
-export default function TraceView({applyEdit,restored,saveGraph,notice,index,files,base,entry,input,edit,close,source}){
+export default function TraceView({workspace,applyEdit,restored,saveGraph,notice,index,files,base,entry,input,edit,close,source}){
  const graph=useMemo(()=>callIndex(index,base),[index,base])
  if(restored&&[restored.center,...restored.selected,...restored.extra].some(id=>!graph.nodes.has(id)))restored=null
  const fallback=[...graph.nodes.values()].filter(n=>!n.qual.includes('.')).sort((a,b)=>b.next.size-a.next.size)[0]
@@ -172,7 +172,7 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
  <footer>{custom?'Drag ports to connect. Click a wire to remove it. Branches share the input. Joins receive arguments in wire order.':'Dashed paths are possible calls. Solid paths were observed. Use Neighbors to expand a function.'}</footer></article>
  <article className="inspectPanel"><nav>{['Values','Source','Log','AI'].map(k=><button key={k} className={tab===k?'tab':''} onClick={()=>{if(k==='AI')play(false);panel(k)}}>{k==='AI'?<><Sparkles/>Ask AI</>:k}</button>)}</nav>
  <div className={'inspector'+(tab==='AI'?' askInspector':'')}>
- {tab==='AI'&&symbol?<Assistant key={symbol.id} symbol={symbol} graph={graph} files={files} custom={custom} wires={wires} shown={shown} apply={applyEdit}/>:tab==='Log'?<pre>{result?.log||'No output yet.'}</pre>:<>
+ {tab==='AI'&&symbol?<Assistant workspace={workspace} key={symbol.id} symbol={symbol} graph={graph} files={files} custom={custom} wires={wires} shown={shown} apply={applyEdit}/>:tab==='Log'?<pre>{result?.log||'No output yet.'}</pre>:<>
  <div className="inspectName"><Braces/><b>{symbol?.qual||shown?.name}</b></div>
  <p>{symbol?.path||shown?.path} · L{symbol?.line||shown?.line}</p>
  {symbol&&<nav><button disabled={busy} onClick={()=>toggle(detail)}>{selected.has(detail)?'Deselect':'Select'}</button>
