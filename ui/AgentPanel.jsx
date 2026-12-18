@@ -135,6 +135,9 @@ export function AgentPanel({workspace,files,focus}){
     </details>}
     {run.counts&&<small>Last context · {run.counts.graphChars.toLocaleString()} graph characters · {run.counts.sourceChars.toLocaleString()} source characters indexed</small>}
     {run.blueprint&&<div className="filePlan">
+     {run.blueprint.journeys?.length>0&&<details open={run.status==='question'||ready}><summary>Acceptance checks / {run.results?.filter(t=>t.status==='passed').length||0} of {run.blueprint.journeys.length} passed</summary>
+      {(run.results||run.blueprint.journeys).map(j=><p key={j.test}><b>{j.status||'Planned'}</b> {j.outcome}<br/><small>{j.test}</small></p>)}
+     </details>}
      <strong>File plan</strong>
      {run.blueprint.files.map(f=><details key={f.path} open={run.status==='question'}><summary>{run.staged[f.path]?'Written':run.target===f.path?'Working':'Planned'} / {f.path} / {f.owner}</summary>
      <p>{f.purpose}</p>{!!f.needs.length&&<small>Uses {f.needs.join(', ')}</small>}</details>)}

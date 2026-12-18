@@ -1,5 +1,5 @@
 import {diagnoseFailures} from './diagnostics.mjs'
-import {lockedCases,exceptionSite,revise,evidence,designPrompt,design,nextFile,assignmentPrompt} from './blueprint.mjs'
+import {coverage,lockedCases,exceptionSite,revise,evidence,designPrompt,design,nextFile,assignmentPrompt} from './blueprint.mjs'
 import {team,roster,assignment,updateAgent,handBack,permissions,recall,manifests,releaseSpec,specialistPrompt} from './team.mjs'
 import {checkHomepage} from './homepage.mjs'
 import {calculate,inspectUI,runSQL} from './agentTools.mjs'
@@ -196,6 +196,10 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
   const site=exceptionSite(appLocations||diagnostic,files)
   if(locations.length)r={...r,events:[...r.events,{actor:'reviewer',tool:'trace failures',result:appLocations}]}
   if(defect?.tool==='pytest')r={...r,locked:lockedCases(r,defect.result)}
+  if(defect?.result.includes('Missing acceptance cases:')&&r.results?.some(t=>t.status==='missing')){
+   const file=r.blueprint.files.find(f=>f.owner==='tester')
+   return dispatch({...r,issue:defect.result.split('Missing acceptance cases:').at(-1)+' Add missing tests at end without changing existing source.',appendOnly:true},file)
+  }
   const candidates=r.blueprint.files.filter(f=>!r.locked?.includes(f.path))
   const prompt=['Reviewer. Select ONE file to repair based on actual vs expected. Compare the actual request, method and expected output with the contract. For contradictory test inputs repair the generated test setup to exercise the intended behavior without changing assertions. Trace exceptions to the failing code. Test helper defects belong to tester. WSGI start_response requires a list of header pairs. Do not change WSGI to use a dict.',
    site?JSON.stringify(site):'', ' Never weaken tests. JSON only {"path":"...","reason":"concise fix"}',
@@ -274,7 +278,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
       tool='write'
      }
      validate(path)
-     if(r.locked?.includes(path))throw Error('Regression inputs are locked. Repair the implementation.')
+     if((r.appendOnly&&r.target===path||r.locked?.includes(path))&&!(r.appendOnly&&text.startsWith(files[path])))throw Error('Regression inputs are locked. Repair the implementation.')
      if(r.active==='tester'&&!/(^|\/)(test_[^/]+\.py|[^/]+_test\.py)$/.test(path))throw Error('Tester may only write pytest modules.')
      if(r.active==='frontend'&&!/\.(css|html|[cm]?[jt]sx?|svg|json)$/i.test(path))throw Error('Frontend edits require a web source path.')
      if(Object.hasOwn(original,path)&&/(^|\/)(test_[^/]+\.py|[^/]+_test\.py|conftest\.py|pytest\.ini|tests?\/)/i.test(path))throw Error('Existing tests are protected. Add coverage in a new file.')
@@ -295,7 +299,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
      const next={...files,[path]:text}
      if(r.target&&/\.(html|js)$/i.test(path))inspectUI(next,path)
      index=projectIndex(next);files=next
-     r={...r,staged:{...r.staged,[path]:text},focus:path,verified:false,revision:(r.revision||0)+1,release:null}
+     r={...r,staged:{...r.staged,[path]:text},focus:path,verified:false,revision:(r.revision||0)+1,release:null,results:null}
      result='Wrote '+path+'. '+text.length+' characters.';break
     }
     case 'run':
@@ -307,6 +311,15 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
      signal.throwIfAborted()
      const audit=suite?checkSuite(r.required,out):null
      if(audit)r={...r,required:audit.required,failures:out.tests?.cases,locked:lockedCases(r,out.log)}
+     if(audit&&r.blueprint?.journeys){
+      const results=coverage(r.blueprint.journeys,out.tests?.cases)
+      const missing=results.filter(t=>t.status==='missing').map(t=>t.test)
+      r={...r,results}
+      if(audit.ok&&missing.length){
+       audit.ok=false
+       audit.reason='Missing acceptance cases: '+missing.join(', ')
+      }
+     }
      const root=audit?.ok&&r.blueprint?.entry&&Object.hasOwn(files,'index.html')?
       await checkHomepage(files,r.blueprint.entry,execute,signal):null
      signal.throwIfAborted()
@@ -352,7 +365,7 @@ export async function work(run,original,{model,execute,lookup,untilReport=false,
   if(r.active===actor)r=updateAgent(r,{turns:[...r.agents[actor].turns,{tool:event.tool,path:event.path,failed}].slice(-10)})
   if(r.target){
    if(!failed){
-    r={...handBack(r,result),issue:'',target:null,retryFull:false}
+    r={...handBack(r,result),issue:'',target:null,retryFull:false,appendOnly:false}
    }else{
     r={...r,retryFull:true,issue:result+' Return complete corrected source. '+(r.issue||'').slice(0,1250)}
     if(r.agents[actor].spent>=3)r={...handBack(r,result,true),status:'paused',target:null}

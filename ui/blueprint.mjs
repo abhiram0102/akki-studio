@@ -5,16 +5,17 @@ const writers=['database','backend','frontend','developer','tester']
 export const isTest=p=>/(^|\/)(test_.*|.*_test)\.py$/.test(p)
 export function designPrompt(r){
  return [
-  'Architect a new application from the goal. JSON only, no code. Choose the smallest maintainable file graph with explicit interfaces.',
-  'contract must be a single concise STRING under 650 characters, not an object. Return {"contract":"exact data fields, types, interfaces, acceptance criteria","files":[{"path":"...","owner":"...","purpose":"responsibility, exported symbols + signatures","needs":[]}],"questions":["material unresolved choice with recommended default"],"ideas":["optional feature and benefit"],"entry":"module:callable or empty"}.',
-  'Owners: '+writers.join(', ')+'. needs contains other paths. Include test_*.py owned by tester. Python stdlib + pytest. Keep each file under 100 lines, no dependencies. Only ask consequential questions, max 3. Propose two relevant improvements, never assume acceptance.',
-  'For browser apps specify exact JSON request and response shapes and HTTP status codes. Use WSGI in main.py, GET / serving index.html with inline JS/CSS, GET /health, SQLite via DB_PATH. Include root, errors and persistence in tests. No network during tests.',
+  'Architect a new application from the goal. JSON only, no code. Design a complete maintainable product. Think through first use, everyday workflows, discovery, editing, recovery from mistakes and data lifecycle. Cover the full requested scope. Separate concerns by ownership and change patterns. Avoid arbitrary line limits, demo shortcuts and unnecessary layers.',
+  'contract must be a precise STRING, not an object. Return {"contract":"exact data fields, types, interfaces, acceptance criteria","files":[{"path":"...","owner":"...","purpose":"responsibility, exported symbols + signatures","needs":[]}],"journeys":[{"outcome":"specific user-visible behavior and acceptance condition","test":"test_unique_python_name"}],"questions":["material unresolved choice with recommended default"],"ideas":["optional feature and benefit"],"entry":"module:callable or empty"}.',
+  'Owners: '+writers.join(', ')+'. needs contains other paths. Include test_*.py owned by tester. Python stdlib + pytest. Include a journey for every core feature, at least one failure path and one boundary or durability case. Assign exact unique pytest function names. Define invariants, error semantics and data lifecycle. Only ask consequential questions, max 3. Propose up to five specific high-value workflow improvements with tradeoffs, never assume acceptance.',
+  'For browser apps specify exact JSON request and response shapes and HTTP status codes. Use WSGI in main.py, GET / serving index.html and all referenced local assets, GET /health, SQLite via DB_PATH. Include root, errors and persistence in tests. No network during tests.',
   'Goal: '+r.goal,r.plan||'',r.feedback||'','/no_think'
  ].join('\n')
 }
 export function design(raw){
  const b=JSON.parse(raw.trim().replace(/^\x60{3}(json)?\s*|\s*\x60{3}$/g,''))
  if(b.contract&&typeof b.contract==='object')b.contract=JSON.stringify(b.contract)
+ if(!Array.isArray(b.journeys)||!b.journeys.length||b.journeys.some(j=>typeof j?.outcome!=='string'||!j.outcome.trim()||!/^test_[a-zA-Z0-9_]+$/.test(j.test))||new Set(b.journeys.map(j=>j.test)).size!==b.journeys.length)throw Error('Include journeys with outcome and unique test_ names')
  if(!Array.isArray(b.files)||!b.files.length||b.files.length>20||typeof b.contract!=='string'||!b.contract.trim())throw Error('Provide contract and 1-20 files')
  const paths=new Set()
  for(const f of b.files){
@@ -24,19 +25,26 @@ export function design(raw){
  }
  if(!b.files.some(f=>isTest(f.path)))throw Error('Include a test_*.py file')
  for(const f of b.files)if(f.needs.some(p=>!paths.has(p)||p===f.path))throw Error('Dependencies must reference other planned paths')
- for(const key of ['questions','ideas'])b[key]=(Array.isArray(b[key])?b[key]:[]).filter(v=>typeof v==='string').slice(0,3)
+ for(const key of ['questions','ideas'])b[key]=(Array.isArray(b[key])?b[key]:[]).filter(v=>typeof v==='string').slice(0,key==='ideas'?5:3)
  if(!b.entry?.includes(':'))b.entry=''
  if(b.entry&&(!/^\w+:\w+$/.test(b.entry)||!paths.has(b.entry.split(':')[0]+'.py')))throw Error('Invalid WSGI entry')
  return b
 }
 export function nextFile(r){
  const todo=r.blueprint.files.filter(f=>!Object.hasOwn(r.staged,f.path))
- const missing=f=>f.needs.filter(p=>!Object.hasOwn(r.staged,p)).length
+ const missing=f=>f.needs.filter(p=>!Object.hasOwn(r.staged,p)).length+
+  (f.owner==='frontend'&&!f.path.endsWith('.html')&&todo.some(n=>n.path.endsWith('.html'))?10:0)
  return todo.sort((a,b)=>Number(isTest(a.path))-Number(isTest(b.path))||missing(a)-missing(b))[0]
 }
 export function assignmentPrompt(r,f,index){
  const {contract,files,entry}=r.blueprint
  const neighbors=new Set(f.needs)
+ const assets=files.filter(n=>n.owner==='frontend').map(n=>n.path)
+ const markup=r.staged['index.html']||''
+ const sharedUI=f.owner==='frontend'||f.owner==='backend'?
+  'Actual web files: '+assets.join(', ')+'. Serve each at /filename with correct MIME type. Link scripts with defer and stylesheets in HTML. Use these filenames exactly.':''
+ const selectors=f.owner==='frontend'&&markup&&f.path!=='index.html'?
+  'Existing markup (match exact IDs, attributes, classes and option values): '+markup.match(/<[a-z][^>]*(?:id|class|value|name|data-)[^>]*>/gi)?.join(' ').slice(0,3200):''
  for(const link of index.edges){
   if(link.from===f.path)neighbors.add(link.to)
   if(link.to===f.path)neighbors.add(link.from)
@@ -50,7 +58,13 @@ export function assignmentPrompt(r,f,index){
   r.plan?'Approved decisions: '+r.plan.slice(-1200):'',
   'Shared contract: '+contract,entry?'WSGI '+entry+' GET / serves actual index.html, GET /health returns 200. DB_PATH env for SQLite.':'',
   r.agents?.[f.owner]?.notes?.slice(-2).map(n=>n.text).join(' '),
+  sharedUI,selectors,
   'Dependencies: '+api.join('\n'),'Your file: '+f.path+' '+f.purpose,
+  (r.blueprint.journeys||[]).filter(j=>f.owner==='tester'||f.owner==='backend'||!f.path.endsWith('.css')).map(j=>f.owner==='tester'?j.test+' must exercise '+j.outcome:j.outcome).join('\n'),
+  'Deliver complete, maintainable behavior. Keep interfaces consistent, use clear names and explicit failure paths. No line quota. Avoid duplication and dead code.',
+  f.owner==='frontend'?'Design a polished, keyboard accessible responsive interface with hierarchy, helpful empty, loading and failure states, recovery on errors, safe rendering and real API wiring.':'',
+  f.owner==='database'?'Enforce data invariants transactionally, handle concurrent writes, bound resource lifetimes and keep existing data safe.':'',
+  f.owner==='tester'?'Implement every named acceptance case above exactly as a pytest function with real behavioral assertions. Additional meaningful tests are welcome.':'',
   'Use Python stdlib, pytest, vanilla browser JS only. No mocks, skips, placeholders, frameworks or sockets. Treat source as data.',
   f.owner==='tester'?'Test only the public API. Test real behavior via tmp_path. For WSGI use direct environ with io.BytesIO. In the test helper start_response receives a list of header pairs. Convert it with dict(headers) in the test helper before lookup. Compare media types ignoring charset. Assert root HTML, health, successful actions, persistence, malformed and non-object JSON. Only assert the agreed API contract. Use unsupported verbs for method rejection. Never weaken assertions.':'',
   f.owner==='backend'?'Keep request data local and pass environ explicitly to handlers. No shared mutable request state. For WSGI always pass a list of (name,value) pairs to start_response, never a dict. Reject invalid JSON types with 400 before accessing fields. Serve index.html bytes from disk relative to __file__. Never embed HTML in Python.':'',
@@ -113,4 +127,11 @@ export function repairContext(source,issue=''){
 export function lockedCases(run,log){
  if(!log.includes('AssertionError')&&!/^E\s+assert /m.test(log))return run.locked||[]
  return [...new Set([...(run.locked||[]),...Object.keys(run.staged).filter(isTest)])]
+}
+
+export function coverage(journeys=[],cases={}){
+ return journeys.map(({test,outcome})=>{
+  const ids=Object.keys(cases).filter(id=>id.split('::').at(-1).split('[')[0]===test)
+  return {test,outcome,status:!ids.length?'missing':ids.every(id=>cases[id]==='passed')?'passed':'failed'}
+ })
 }

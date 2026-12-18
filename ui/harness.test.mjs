@@ -105,7 +105,7 @@ test('plan validates dependencies, limits writers and retrieves connected signat
   {path:'python_studio.py',owner:'backend',purpose:'execution',needs:[]},
   {path:'test_api.py',owner:'tester',purpose:'test API',needs:['main.py']}
  ]
- const plan=()=>design(JSON.stringify({contract:'HTTP',files}))
+ const plan=()=>design(JSON.stringify({contract:'HTTP',files,journeys:[{outcome:'Validate input',test:'test_validation'}]}))
  const run={blueprint:plan(),staged:{},goal:'Studio'}
  assert.equal(nextFile(run).path,'python_studio.py')
  run.staged=sources
@@ -155,4 +155,11 @@ test('an assertion failure freezes regression inputs across subsequent edits',()
  const locked=lockedCases(run,'E AssertionError')
  assert.deepEqual(locked,['test_trace.py'])
  assert.deepEqual(lockedCases({...run,locked},'ok'),locked)
+})
+
+import {coverage} from './blueprint.mjs'
+test('acceptance cases require named evidence including every parameter',()=>{
+ const plan=[{test:'test_read'},{test:'test_save'},{test:'test_bad'}]
+ const cases={'file.py::test_read':'passed','file.py::test_save_as':'passed','file.py::test_bad[a]':'passed','file.py::test_bad[b]':'incomplete'}
+ assert.deepEqual(coverage(plan,cases).map(c=>c.status),['passed','missing','failed'])
 })
