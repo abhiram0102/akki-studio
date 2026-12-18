@@ -3,6 +3,7 @@ WORKDIR /src
 COPY package*.json ./
 RUN npm ci
 COPY ui ui
+COPY api api
 RUN npm run build
 FROM python:3.12-slim
 WORKDIR /app

@@ -1,3 +1,4 @@
+import {Play as StartIcon,ArrowLeft as BackIcon,Save as SaveIcon} from 'lucide-react'
 import {dragPositions} from './storage.mjs'
 import Assistant from './Assistant.jsx'
 import React,{useState,useMemo,useEffect,useRef} from 'react'
@@ -139,12 +140,12 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
  function step(i){play(false);seek(i);if(events[i])inspect(key(events[i]))}
  if(!initial)return <div className="shade"><div className="review">No Python definitions under this execution root.<button onClick={close}>Back</button></div></div>
  return <div className="traceView">
- <header><button onClick={()=>close(snapshot())}>‹ Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}>Save graph</button>
+ <header><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>Save graph</button>
  <button disabled={busy} onClick={()=>schedule(!parallel)}>{parallel?'Parallel':'Sequential'}</button>
  <button disabled={busy} className={!custom?'tab':''} onClick={()=>{clear();wireMode(false)}}>Code calls</button>
  <button disabled={busy} className={custom?'tab':''} onClick={()=>{clear();wireMode(true);include(new Set())}}>Wire branches</button>
  <small>{notice}</small><span>{busy?'Tracing…':result?result.ok?'Passed · '+result.ms+' ms':'Failed':'Ready'}</span>
- <button className="primary" disabled={busy||!selected.size} onClick={run}>Run selected ({selected.size})</button></header>
+ <button className="primary" disabled={busy||!selected.size} onClick={run}><StartIcon/>Run selected ({selected.size})</button></header>
  <nav><input type="search" aria-label="Find function" value={search} placeholder="Find function or module" disabled={busy} onChange={e=>query(e.target.value)}/>
  <select aria-label="Choose entry" disabled={busy} value="" onChange={e=>open(e.target.value,false)}><option value="">Choose entry</option>{choices.map(n=><option key={n.id} value={n.id}>{n.qual} · {n.path}</option>)}</select>
  <select aria-label="Add function" disabled={busy} value="" onChange={e=>open(e.target.value,true)}><option value="">+ Add function</option>{choices.map(n=><option key={n.id} value={n.id}>{n.qual} · {n.path}</option>)}</select>

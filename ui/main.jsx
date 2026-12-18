@@ -4,5 +4,10 @@ import 'reactflow/dist/style.css'
 import './python.css'
 import './requests.js'
 import Repository from './Repository.jsx'
-const files={'main.py':'import json, sys\n\ndef run(state):\n    return state\n\nif __name__ == "__main__":\n    print(json.dumps(run(json.load(sys.stdin))))\n'}
+import '@fontsource/dm-sans/latin-400.css'
+import '@fontsource/dm-sans/latin-600.css'
+import '@fontsource/newsreader/latin-400.css'
+import '@fontsource/newsreader/latin-400-italic.css'
+import './studio.css'
+const files={'main.py':''}
 createRoot(document.getElementById('root')).render(<Repository initial={files} studioFiles={files} name="Untitled" visible/>)
