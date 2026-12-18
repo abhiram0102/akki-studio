@@ -1,3 +1,5 @@
+import Horizon from './Horizon.jsx'
+import {Braces,Check,GitFork,Maximize,Network,Sparkles,Waypoints,ChartNoAxesGantt} from 'lucide-react'
 import {Play as StartIcon,ArrowLeft as BackIcon,Save as SaveIcon} from 'lucide-react'
 import {dragPositions} from './storage.mjs'
 import Assistant from './Assistant.jsx'
@@ -49,12 +51,13 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
   }
   return {actual,sequence,rows,calls}
  },[cursor,events,base])
+ const [overview,showAll]=useState(false)
  const visible=useMemo(()=>{
-  const set=custom?new Set(selected):reachable(graph.nodes,[center,...selected].filter(Boolean),'next',35)
+  const set=custom?new Set(selected):reachable(graph.nodes,[center,...selected].filter(Boolean),'next',overview?128:4)
   if(!custom)for(const id of extra)set.add(id)
   if(!custom)for(const e of events)if(graph.nodes.has(key(e)))set.add(key(e))
   return set
- },[center,selected,custom,extra,events,graph])
+ },[center,selected,custom,extra,events,graph,overview])
  const arcs=useMemo(()=>{
   const list=custom?wires:graph.edges.filter(e=>visible.has(e.source)&&visible.has(e.target))
   const all=new Map(list.map(e=>[e.source+'→'+e.target,e]))
@@ -72,8 +75,8 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
  const nodes=[...visible].filter(id=>graph.nodes.has(id)).map(id=>{
   const n=graph.nodes.get(id),count=trace.sequence.get(id),step=trace.rows.get(id)
   const current=frame&&key(frame)===id
-  return {id,width:226,height:72,position:positions[id]||coords.get(id),className:[selected.has(id)?'chosen':'',count?'ran':'',current?'lit':'',step?.kind==='error'?'broken':''].join(' '),
-  data:{label:<div title={id}><strong>{selected.has(id)?'✓ ':''}{n.qual}</strong><small>{n.path.split('/').pop()} · L{n.line}</small><small>{count?count+'× · '+(step.kind==='call'?'entered':step.kind==='error'?'error':step.ms+' ms'):result&&!custom&&cursor===events.length-1?'Not observed':n.next.size+' callees'}</small></div>}}
+  return {id,width:226,height:72,position:positions[id]||coords.get(id),className:['functionCard',id===detail?'inspected':'',selected.has(id)?'chosen':'',count?'ran':'',current?'lit':'',step?.kind==='error'?'broken':''].join(' '),
+  data:{label:<div className="traceLabel" title={id}><i>{selected.has(id)?<Check/>:<Braces/>}</i><strong>{n.qual}</strong><small>{n.path.split('/').pop()} · L{n.line}</small><small>{count?count+'× · '+(step.kind==='call'?'entered':step.kind==='error'?'error':step.ms+' ms'):result&&!custom&&cursor===events.length-1?'Not observed':n.next.size+' calls · '+n.prev.size+' callers'}</small></div>}}
  })
  const edges=arcs.map((e,i)=>{
   const id=e.source+'→'+e.target,seen=trace.actual.has(id)||custom&&trace.rows.has(e.target)
@@ -116,7 +119,7 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
   if(!id)return
   clear();inspect(id);query('')
   if(append){select(new Set([...selected,id]));include(new Set([...extra,id]))}
-  else{focus(id);select(new Set([id]));include(new Set());wire([])}
+  else{showAll(false);focus(id);select(new Set([id]));include(new Set());wire([])}
  }
  async function run(){
   clear();wait(true);panel('Values')
@@ -140,7 +143,7 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
  function step(i){play(false);seek(i);if(events[i])inspect(key(events[i]))}
  if(!initial)return <div className="shade"><div className="review">No Python definitions under this execution root.<button onClick={close}>Back</button></div></div>
  return <div className="traceView">
- <header><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>Save graph</button>
+ <header className="traceHead"><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>Save graph</button>
  <button disabled={busy} onClick={()=>schedule(!parallel)}>{parallel?'Parallel':'Sequential'}</button>
  <button disabled={busy} className={!custom?'tab':''} onClick={()=>{clear();wireMode(false)}}>Code calls</button>
  <button disabled={busy} className={custom?'tab':''} onClick={()=>{clear();wireMode(true);include(new Set())}}>Wire branches</button>
@@ -153,23 +156,24 @@ export default function TraceView({applyEdit,restored,saveGraph,notice,index,fil
  <button disabled={busy} onClick={()=>{clear();select(new Set());wire([]);include(new Set())}}>Clear selection</button>
  </nav>
  <div className="traceBody">
- <article><nav><strong>{graph.nodes.get(center)?.qual}</strong><span>{nodes.length} functions · {arcs.length} links</span>
+ <article><nav className="graphBar"><Waypoints/><strong>{graph.nodes.get(center)?.qual}</strong><span>{nodes.length} functions · {arcs.length} links</span>
+ {!custom&&<button aria-pressed={overview} onClick={()=>showAll(!overview)}>{overview?'Focus':'Overview'}</button>}
  <button onClick={()=>move({})}>Arrange</button>
  <button className={follow?'tab':''} onClick={()=>track(!follow)}>Follow</button>
- <button onClick={()=>{track(false);flow.current?.fitView({padding:.14,duration:220})}}>Fit</button></nav>
+ <button onClick={()=>{track(false);flow.current?.fitView({padding:.14,duration:220})}} title="Fit view" aria-label="Fit view"><Maximize/></button></nav>
  {custom&&<nav><select aria-label="Wire from" value={origin} onChange={e=>from(e.target.value)}><option value="">From function</option>{[...selected].map(id=><option value={id} key={id}>{graph.nodes.get(id).qual}</option>)}</select>
  → <select aria-label="Wire to" disabled={busy||!selected.has(origin)} value="" onChange={e=>connect(origin,e.target.value)}><option value="">Connect to</option>{[...selected].filter(id=>id!==origin).map(id=><option value={id} key={id}>{graph.nodes.get(id).qual}</option>)}</select>
  <button disabled={busy} onClick={()=>{clear();wire([])}}>Clear wires</button></nav>}
- <div className="canvas"><Flow key={structure+custom} nodes={nodes} edges={edges} fitView fitViewOptions={{padding:.13,maxZoom:1.1}} minZoom={.08} nodesDraggable onNodesChange={changes=>move(prev=>dragPositions(prev,changes))} nodesConnectable={custom&&!busy} deleteKeyCode={null} onInit={v=>flow.current=v}
+ <div className="canvas"><Horizon/><Flow key={structure+custom} nodes={nodes} edges={edges} fitView fitViewOptions={{padding:.13,maxZoom:1.1}} minZoom={.08} nodesDraggable onNodesChange={changes=>move(prev=>dragPositions(prev,changes))} nodesConnectable={custom&&!busy} deleteKeyCode={null} onInit={v=>flow.current=v}
  onConnect={({source,target})=>connect(source,target)}
  onEdgeClick={(_,e)=>{if(custom&&!busy){clear();wire(wires.filter(w=>w.source!==e.source||w.target!==e.target))}}}
- onNodeClick={(_,n)=>{if(events.length){play(false);inspect(n.id);panel('Values')}else toggle(n.id)}}>
- <Background gap={20} color="#304154"/><Controls showInteractive={false}/></Flow></div>
- <footer>{custom?'Drag ports to connect. Click a wire to remove it. Branches share the input. Joins receive arguments in wire order.':'Dashed lines show possible calls. Solid lines show observed calls. Python controls which branches run.'}</footer></article>
- <article><nav>{['Values','Source','Log','AI'].map(k=><button key={k} className={tab===k?'tab':''} onClick={()=>{if(k==='AI')play(false);panel(k)}}>{k}</button>)}</nav>
- <div className="inspector">
+ onNodeClick={(_,n)=>{if(tab==='AI'){inspect(n.id);return}if(events.length){play(false);inspect(n.id);panel('Values')}else toggle(n.id)}}>
+ <Background gap={24} color="#304154"/><Controls showInteractive={false}/></Flow></div>
+ <footer>{custom?'Drag ports to connect. Click a wire to remove it. Branches share the input. Joins receive arguments in wire order.':'Dashed paths are possible calls. Solid paths were observed. Use Neighbors to expand a function.'}</footer></article>
+ <article className="inspectPanel"><nav>{['Values','Source','Log','AI'].map(k=><button key={k} className={tab===k?'tab':''} onClick={()=>{if(k==='AI')play(false);panel(k)}}>{k==='AI'?<><Sparkles/>Ask AI</>:k}</button>)}</nav>
+ <div className={'inspector'+(tab==='AI'?' askInspector':'')}>
  {tab==='AI'&&symbol?<Assistant key={symbol.id} symbol={symbol} graph={graph} files={files} custom={custom} wires={wires} shown={shown} apply={applyEdit}/>:tab==='Log'?<pre>{result?.log||'No output yet.'}</pre>:<>
- <b>{symbol?.qual||shown?.name}</b>
+ <div className="inspectName"><Braces/><b>{symbol?.qual||shown?.name}</b></div>
  <p>{symbol?.path||shown?.path} · L{symbol?.line||shown?.line}</p>
  {symbol&&<nav><button disabled={busy} onClick={()=>toggle(detail)}>{selected.has(detail)?'Deselect':'Select'}</button>
  <button disabled={busy} onClick={()=>source(symbol,snapshot())}>Edit source</button>

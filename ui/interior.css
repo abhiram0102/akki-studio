@@ -1,0 +1,125 @@
+.repo:not(.atHome){background:radial-gradient(ellipse at 70% -30%,#233851,transparent 56%),#080f1c;color:#e8edf4;gap:10px;min-height:640px;grid-template-rows:auto minmax(350px,1fr) 170px}
+.repo:not(.atHome).compact{grid-template-rows:auto minmax(350px,1fr) 52px}
+.repo:not(.atHome) article{border:1px solid #304055;background:#0d1a2a;box-shadow:0 10px 24px #01091325;border-radius:15px}
+.repo:not(.atHome) nav{background:#101e30;border-color:#23354a}
+.repo:not(.atHome) footer{background:#0e1c2c;border-top:1px solid #233448;color:#9eb0c7;font-size:12px;min-height:35px;line-height:1.4}
+.repo:not(.atHome) *{scrollbar-color:#41536a transparent;scrollbar-width:thin}
+.repo .workspaceHead,.repo .traceHead{min-height:62px;padding:12px 0 4px!important;gap:8px}
+.repo .workspaceHead input:not([hidden]){color:#d8e3ef;font-size:14px;font-weight:600;background:none;border-radius:0;border:none;border-left:1px solid #42516a;max-width:32ch;padding-left:15px}
+.repo .workspaceHead input:not([hidden]):focus{outline-offset:0;border-radius:6px}
+.repo .workspaceHead>button:not(.signature,.primary,.askLaunch),.repo .traceHead button:not(.primary,.tab),.repo .workspaceHead select{background:#12223791;border-color:#30435a}
+.repo .workspaceHead>button:hover:not(:disabled,.primary),.repo .traceHead button:hover:not(:disabled,.primary){background:#24364e}
+.repo .workspaceHead .askLaunch,.repo .inspectPanel>nav button:last-child{background:linear-gradient(125deg,#37304a,#222844);color:#f3d6ff;border:1px solid #655977}
+.repo .workspaceHead .askLaunch[aria-pressed=true],.repo .inspectPanel>nav button:last-child.tab{background:#e4d5ff;color:#33264a}
+.repo .mapPanel,.repo .editorPanel,.repo .canvas{position:relative}
+.repo:not(.atHome)>section{grid-template-columns:minmax(390px,46%) minmax(0,1fr)}
+.repo:not(.atHome).wideMap>section,.repo:not(.atHome).solo>section{grid-template-columns:1fr}
+.repo.solo .mapPanel,.repo.chatting .mapPanel{display:none}
+.repo:not(.atHome).chatting>section{grid-template-columns:minmax(350px,34%) minmax(0,1fr)}
+.repo:not(.atHome) .workspaceHead .signature b{font-size:21px}
+.repo:not(.atHome) .workspaceHead .signature em{font-size:23px}
+.repo .mapPanel>nav:first-of-type,.repo .editorPanel>.fileBar,.repo .repoAssistant>nav,.repo .graphBar,.repo .inspectPanel>nav{min-height:52px}
+.repo .editorPanel>.fileBar,.repo .repoAssistant>nav{font-size:14px}
+.repo .editorPanel>.fileBar button{padding:6px}
+.repo .editorPanel>.fileBar button[aria-pressed=true]{color:#fdd396;background:#392f25}
+.repo .editorPanel>.fileBar strong{color:#e4ebf5;direction:rtl;text-align:left;min-width:0}
+.repo nav input,.repo nav select{border:1px solid #2a4058;background:#0a1726;color:#dce8f7}
+.repo:not(.atHome) nav button.tab,.repo .traceHead .tab{background:#3a332d;color:#ffda9d;border:1px solid #705739}
+.repo:not(.atHome) nav button.tab:hover{color:#ffe1ae;background:#554433}
+.repo .mapPanel .importStatus{font-size:11px;padding:2px 10px;min-height:24px}
+.repo .mapPanel .graphStats{background:#101e30;min-height:33px;padding:2px 14px 6px;color:#9cbad9}
+.repo .graphStats button{border:0;background:transparent;font-weight:400;color:var(--gold)}
+.repo .mapPanel .graphStats span{font-size:12px}
+.repo .canvas{isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 45% 45%,#1c3148aa,transparent 68%),#091522}
+.horizon{position:absolute;inset:0;pointer-events:none;overflow:hidden;mask-image:linear-gradient(165deg,transparent 15%,#0009 72%,#000)}
+.horizon canvas.landscape{z-index:0;opacity:.42;bottom:0;height:auto;min-height:80%;width:115%;filter:saturate(.85)}
+.repo .canvas .react-flow__background{opacity:.67}
+.repo .canvas .react-flow__node-default{background:linear-gradient(120deg,#182d42,#102136);color:#f2f7fd;border-color:#49617d;box-shadow:0 9px 18px #020b1a63,inset 0 1px #ffffff0c;transition:border-color .16s,box-shadow .16s}
+.repo .canvas .react-flow__node-default:hover{border-color:#f4ce91;box-shadow:0 0 0 4px #f4ce9117,0 10px 18px #030b1480}
+.repo .canvas .react-flow__node-default.active,.repo .canvas .react-flow__node-default.chosen{border:1.5px solid #e5bb82;box-shadow:0 0 0 5px #f5c58613,0 12px 25px #0209148c;background:linear-gradient(112deg,#473829,#202838 95%)}
+.repo .canvas .react-flow__node-default.inspected{outline:2px solid #ebcf9b;outline-offset:3px}
+.repo .moduleLabel i,.repo .traceLabel i{border-radius:9px;color:#abd5ff;background:#284261;width:34px;height:36px;display:grid;place-items:center}
+.repo .aqua .moduleLabel i,.repo .traceLabel i{background:#173f43;color:#8ce4ce}
+.repo .amber .moduleLabel i,.repo .chosen .traceLabel i{background:#614833;color:#ffd490}
+.repo .lilac .moduleLabel i{background:#393057;color:#ceb3ff}
+.repo .moduleLabel>svg{margin-left:auto;flex:none;width:14px;color:#a8bdd3}
+.repo .moduleLabel.folder small{color:#b8c5d5}
+.repo .moduleLabel.folder strong,.repo .moduleLabel.folder small{max-width:116px}
+.repo .canvas .react-flow__handle{background:#ffcf88;border:2px solid #152b41;width:11px;height:11px;box-shadow:0 0 8px #efc28c66}
+.repo .react-flow__edge-text{font:600 11px 'DM Sans',sans-serif}
+.repo .react-flow__edge-textbg{stroke:#385069;stroke-width:.7}
+.repo .react-flow__controls{box-shadow:0 4px 12px #0208194d}
+.repo .traceLabel{display:grid;grid-template-columns:33px 1fr;gap:2px 9px;align-items:center;text-align:left;width:206px}
+.repo .traceLabel i{grid-row:1/4;width:31px;height:32px}
+.repo .traceLabel i svg{width:17px;height:17px}
+.repo .traceBody .traceLabel strong,.repo .traceBody .traceLabel small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:158px;margin:0;display:block}
+.repo .traceBody .traceLabel strong{font:600 13px 'DM Sans',sans-serif}
+.repo .traceBody .traceLabel small{color:#b6c5dc;font:11px 'DM Sans',sans-serif}
+.repo .traceBody .traceLabel small:last-child{color:#99dbc8}
+.repo .canvas .react-flow__node-default.ran{background:#103c3e;border-color:#75d8bf}
+.repo .canvas .react-flow__node-default.broken{background:#542436;border-color:#ffa4ac}
+.repo .canvas .react-flow__node-default.lit{box-shadow:0 0 22px #f7c37680;border-color:var(--gold)}
+.repo .traceHead b{font:23px var(--serif);letter-spacing:-.7px}
+.repo .traceView{background:#091421;gap:8px}
+.repo .traceView>nav{border:1px solid #29394d;border-radius:11px;padding:5px 9px}
+.repo .traceView .graphBar strong{max-width:170px}
+.repo .inspectName{display:flex;align-items:center;gap:10px;padding-top:5px;color:var(--gold)}
+.repo .inspectName b{font:400 24px var(--serif);white-space:normal;overflow-wrap:anywhere}
+.repo .inspectName svg{flex:none;width:21px}
+.repo .inspectPanel .inspector{flex:1;min-height:0}
+.repo .inspectPanel .inspector:not(.askInspector) pre{font:13px/1.6 Consolas,monospace;color:#b4e4d8;background:#081525;border:1px solid #283850;border-radius:9px}
+.repo .inspectPanel .inspector:not(.askInspector) button{white-space:normal;overflow-wrap:anywhere}
+.repo .editorPanel .cm-editor,.repo .editorPanel .cm-gutters{background:#0b1726!important}
+.repo .editorPanel .cm-gutters{border-right:1px solid #203044;color:#71859f;padding-right:6px}
+.repo .editorPanel .cm-content{padding-block:12px}
+.repo .editorPanel .cm-line{padding-inline:14px}
+.repo .editorPanel .cm-scroller{font:14px/1.78 Consolas,'SFMono-Regular',monospace}
+.repo .editorPanel .cm-content,.repo .editorPanel .cm-gutters{font-size:14px;line-height:1.78}
+.repo .editorPanel .cm-editor.cm-focused{outline:none}
+.repo .editorPanel .cm-activeLine,.repo .editorPanel .cm-activeLineGutter{background:#172c43;color:#f4d399}
+.repo .editorPanel .cm-cursor{border-color:#ffd393}
+.repo .editorPanel .cm-selectionBackground{background:#374c6b!important}
+.repo .editorPanel nav:nth-of-type(2){padding:5px 12px;min-height:42px}
+.repo .editorPanel nav:nth-of-type(2) button:has(svg){color:#8de0c4}
+.repo .editorPanel nav:nth-of-type(2) small{margin-left:auto;letter-spacing:0;font:12px 'DM Sans';max-width:100%;overflow-wrap:anywhere}
+.repo .editorStatus{gap:8px}
+.repo .editorStatus svg{width:15px;color:var(--gold)}
+.repo .editorStatus small{font-size:12px;margin-left:10px}
+.repo .consoleDock nav{min-height:50px;padding:6px 10px;flex-wrap:nowrap}
+.repo .consoleDock nav button:first-child{color:var(--gold)}
+.repo .consoleDock nav button:last-child{color:#99deca}
+.repo .repoAssistant,.repo .askInspector{background:#0d1929}
+.repo .assistantScroll,.repo .inspectPanel .askInspector{padding:0;overflow:auto;flex:1}
+.repo .repoAssistant>nav svg{color:#e9d0ff}
+.repo .scopeChoice{display:flex;align-items:center;gap:9px;margin:10px 16px;color:#daaff4}
+.scopeChoice select{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.repo .assistantTools{padding:0 15px 15px;display:flex;flex-direction:column;gap:12px;min-height:100%;overflow-wrap:anywhere}
+.repo .assistantScroll .assistantTools{min-height:calc(100% - 58px)}
+.askScene{position:relative;isolation:isolate;overflow:hidden;background:#102138;padding:24px 16px 14px;margin:0 -15px;min-height:93px;border-bottom:1px solid #33485f}
+.askScene .landscape{opacity:.85;width:100%;height:165%;bottom:-23%}
+.askScene h2{font:400 32px/.99 var(--serif);letter-spacing:-1px;margin:0;color:#fff4dc}
+.askScene em{color:var(--gold)}
+.repo .askScene p{font-size:12px;color:#d1dfec;margin:7px 0 0;max-width:67%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.repo .assistantTools summary{cursor:pointer;display:flex;align-items:center;gap:8px;color:#d3dfed;font-size:13px}
+.repo .assistantTools summary svg{width:15px;color:#bca4e7}
+.repo .assistantTools summary:hover{color:var(--gold)}
+.repo .assistantTools label{display:flex;align-items:center;gap:8px;font-size:12px}
+.repo .assistantTools input[type=checkbox]{flex:none}
+.repo .assistantTools input[type=range]{accent-color:var(--gold)}
+.repo .assistantTools pre{display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;padding:12px;border:1px solid #314155;border-radius:8px;flex:none;font-size:12px}
+.repo .assistantTools .aiAnswer{font:14px/1.6 'DM Sans';color:#e6edf5}
+.repo .assistantTools .suggestions{display:grid;gap:6px}
+.repo .assistantTools .suggestions button{justify-content:flex-start;margin:0;padding:9px 12px;background:#142439;border-color:#2b4059;font-size:13px;color:#deebf8}
+.repo .assistantTools .suggestions button:hover{background:#213851}
+.repo .suggestions svg:first-child{color:#9adbc9}
+.repo .suggestions button:nth-child(2) svg:first-child{color:#e1c2fd}
+.repo .suggestions button:nth-child(3) svg:first-child{color:#f9cc8b}
+.repo .suggestions svg:last-child{margin-left:auto;color:#90a4bb}
+.repo .askCompose{margin-top:auto;border:1px solid #465675;background:#0a1422;border-radius:13px;padding:8px;box-shadow:0 6px 14px #0002}
+.repo .askCompose:focus-within{border-color:#ccadf9}
+.repo .askCompose textarea{height:65px;margin:0;padding:5px;color:#eaf1fc;font:14px/1.45 'DM Sans';resize:vertical;background:transparent;border:none;outline:none;width:100%}
+.repo .askCompose>div{display:flex;align-items:center;gap:5px}
+.repo .askCompose button{font-size:12px;padding:7px 10px;background:none;border:none}
+.repo .askCompose button.primary{margin-left:auto;background:#f7d398;color:#192337}
+@media(max-width:1030px){.repo .workspaceHead{gap:5px}.repo .workspaceHead .signature em{display:none}.repo .workspaceHead input:not([hidden]){font-size:13px;min-width:80px}.repo .traceHead{gap:5px}.repo .traceHead button{font-size:12px;padding:7px}.repo .traceHead b{font-size:19px}.repo .traceBody{grid-template-columns:minmax(0,1fr) 310px}.repo .graphBar button{font-size:12px;padding:5px}.repo .graphBar span{display:none}}
+@media(max-width:820px){.repo:not(.atHome){grid-template-rows:auto auto auto}.repo:not(.atHome).compact{grid-template-rows:auto auto 52px}.repo .traceBody{grid-template-columns:1fr;grid-template-rows:52% 48%}.repo .traceView{grid-template-rows:auto auto minmax(640px,1fr) auto auto;overflow:auto}.repo>section>.repoAssistant{min-height:470px}.repo.solo>section>.editorPanel{height:75dvh}.repo .workspaceHead .signature em{display:inline}.repo .traceHead b{display:none}}

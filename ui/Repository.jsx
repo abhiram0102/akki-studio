@@ -1,3 +1,9 @@
+import {javascript} from '@codemirror/lang-javascript'
+import {RepoAssistant} from './RepoAssistant.jsx'
+import {Sparkles,WrapText,PanelLeftClose,PanelLeftOpen,Trash2,RefreshCcw,Braces} from 'lucide-react'
+import {EditorView} from '@codemirror/view'
+import {HighlightStyle,syntaxHighlighting} from '@codemirror/language'
+import {tags} from '@lezer/highlight'
 import Welcome,{Signature} from './Welcome.jsx'
 import {Maximize2,Minimize2,Undo2,Download,Save,Network,Activity,Boxes,Files,Workflow,Package,Terminal,Play,FlaskConical,Plus,Upload,ChevronDown,ChevronUp,FileCode2} from 'lucide-react'
 import mainSource from '../api/main.py'
@@ -16,7 +22,16 @@ import {api,gemma} from './api.mjs'
 import {analyze,dependencies,flatten,pack,readRepo,startFile,sourceEntry,raw,decode,encodeProject,validate,moduleName,renamePlan} from './repository.mjs'
 import './repository.css'
 
-const extensions=[python()]
+const palette=syntaxHighlighting(HighlightStyle.define([
+ {tag:[tags.keyword,tags.modifier],color:'#d6afff'},
+ {tag:[tags.function(tags.variableName),tags.function(tags.propertyName)],color:'#87dcff'},
+ {tag:[tags.string,tags.regexp],color:'#94dfc7'},
+ {tag:[tags.number,tags.bool,tags.className,tags.typeName],color:'#ffd294'},
+ {tag:[tags.comment],color:'#8a9cb4',fontStyle:'italic'},
+ {tag:[tags.operator,tags.punctuation],color:'#adbad1'},
+ {tag:[tags.variableName,tags.propertyName],color:'#deebf6'}
+]))
+const extensions=[python(),palette]
 function download(name,data){
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([data]))
@@ -75,9 +90,11 @@ function Binary({path,data}){
 
 export default function Repository({initial,studioFiles,name,back,apply,visible}){
  const shelf=useShelf()
+ const [ai,talk]=useState(false),[wrap,soft]=useState(false),[solo,isolate]=useState(false)
+ const [cursor,locate]=useState([1,1])
  const [wide,widen]=useState(false),[compact,fold]=useState(false)
  const [home,showHome]=useState(true),[started,start]=useState(false)
- function enter(){start(true);showHome(false);widen(false);fold(false);report('');window.scrollTo(0,0)}
+ function enter(){start(true);showHome(false);widen(false);fold(true);talk(false);isolate(false);report('');window.scrollTo(0,0)}
  function launch(explore){
   if(dirty&&!window.confirm('Replace your current unsaved draft?'))return
   const next=explore?{'main.py':mainSource,'python_studio.py':runtimeSource,'request_trace.py':traceSource}:{'main.py':''}
@@ -111,6 +128,10 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  const roots=useMemo(()=>[...new Set(Object.keys(index).flatMap(k=>k.split('/').slice(0,-1).map((_,i)=>k.split('/').slice(0,i+1).join('/')+'/')))], [index])
  const items=useMemo(()=>tree(index,query.toLowerCase(),assets),[index,query,assets])
  const root=index[path],data=files[path],binary=typeof data!=='string'
+ const editorExtensions=useMemo(()=>[
+  ...(path.endsWith('.py')?extensions:/\.[cm]?[jt]sx?$/.test(path)?[javascript({typescript:/\.[cm]?tsx?$/.test(path),jsx:path.endsWith('x')}),palette]:[]),
+  ...(wrap?[EditorView.lineWrapping]:[])
+ ],[path,wrap])
  const node=useMemo(()=>root&&flatten(root).find(n=>identity(n)===active)||root,[root,active])
  const fn=node?.kind==='function'&&node.qual&&path.endsWith('.py')?node:null
  const linked=links[owner]||[]
@@ -280,7 +301,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   }
  }
  const compatible=Object.keys(files).length<=48&&Object.keys(files).every(k=>/^[a-zA-Z_]\w{0,60}\.(py|json|txt|csv|md|yaml|yml|xml|tsv|sql|toml|jsonl)$/.test(k)&&typeof files[k]==='string')&&Object.values(files).join('').length<=150000
- return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')} style={visible?{}:{display:'none'}}>
+ return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
  {requests&&<Requests index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
  {tracing&&<TraceView applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
  {home&&<Welcome openFolder={()=>folder.current.click()} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
@@ -292,14 +313,16 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  <button disabled={busy} onClick={()=>saveGraph()}><Save/>Save graph</button>
  <select aria-label="Saved graphs" value="" disabled={busy} onChange={e=>{const id=e.target.value;if(id)job(()=>reopen(id))}}><option value="">Saved graphs ({shelf.saved.length})</option>{[...shelf.saved].reverse().map(k=><option key={k}>{k}</option>)}</select><button className="primary" disabled={busy} onClick={()=>trace(true)}><Network/>Execution graph</button>
  {studioFiles!==initial&&studioFiles!==files&&<button disabled={busy} onClick={()=>{commit(studioFiles,Object.keys(studioFiles)[0]);focus('');pick('');bind({});queue([]);basePath('')}}>Load Studio draft</button>}
- <button disabled={busy} onClick={()=>job(exportRepo)}><Download/>Export ZIP</button>
+ <button title="Export ZIP" aria-label="Export ZIP" disabled={busy} onClick={()=>job(exportRepo)}><Download/></button>
+ <button className="askLaunch" aria-pressed={ai} onClick={()=>{talk(!ai);widen(false);isolate(false)}}><Sparkles/>Ask AI</button>
  <input hidden type="file" multiple webkitdirectory="" ref={folder} onChange={e=>importFiles(e,'folder')}/>
  <input hidden type="file" multiple ref={upload} onChange={e=>importFiles(e,'open')}/>
  <input hidden type="file" multiple ref={add} onChange={e=>importFiles(e,'add')}/>
  <input hidden type="file" ref={replace} onChange={e=>importFiles(e,'replace')}/>
  </header>
  <section>
- <article>{importNote&&<div role="status" className="mapInfo">{importNote}<button onClick={()=>report('')}>×</button></div>}<nav><button className={!flow&&!detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(false);filter(false)}}><Boxes/>Map</button>
+ {ai&&!home&&<RepoAssistant key={path} path={path} index={index} files={files} fn={fn} close={()=>talk(false)} apply={(k,v)=>{commit({...files,[k]:v},k);pick('');talk(false);fold(false);print('Applied to draft. Review and run tests.')}}/>}
+ <article className="mapPanel">{importNote&&<div role="status" className="mapInfo importStatus">{importNote}<button onClick={()=>report('')}>×</button></div>}<nav><button className={!flow&&!detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(false);filter(false)}}><Boxes/>Map</button>
  <button className={!flow&&detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(true);filter(false)}}><Files/>Files</button>
  <button className={flow?'tab':''} onClick={()=>{filter(false);setFlow(true)}}><Workflow/>Flow</button>
  <button className={assets?'tab':''} onClick={()=>{setFlow(false);filter(!assets)}}><Package/>Artifacts</button>
@@ -309,11 +332,14 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  {flow?<SourceFlow files={files} index={index} visit={visit} query={query} selected={root&&flatten(root).find(n=>n.kind==='function'&&identity(n)===active)}/>:!detail&&!assets?<DependencyMap key={String(wide)+String(home)+String(compact)} files={files} layoutPositions={layout} arrange={arrange} items={items} index={index} links={links} active={path} visit={visit} expanded={expanded} toggle={p=>toggle(new Set([...expanded,p]))}/>:<div className="tree"><Branch items={items} ctx={ctx}/>{!items.length&&<p>No matching files</p>}</div>}
  <footer>{flow?'Expand calls to follow arguments. Open source to edit.':assets?'Choose a file to preview, replace or link.':detail?'Expand a function to inspect its logic. ↗ follows a reference.':'Click a folder to expand it or a file to browse its symbols.'}</footer>
  </article>
- <article>
- <nav><FileCode2/><strong title={path}>{path}</strong><span/>
- <button onClick={()=>download(path.split('/').pop(),raw(data))}>Download</button>
- <button disabled={busy} onClick={()=>replace.current.click()}>Replace</button>
- <button disabled={busy||Object.keys(files).length===1} onClick={()=>ask('Remove')}>Remove</button></nav>
+ <article className="editorPanel">
+ <nav className="fileBar">
+ <button aria-label={solo?'Show map':'Expand editor'} title={solo?'Show map':'Expand editor'} onClick={()=>{talk(false);isolate(!solo)}}>{solo?<PanelLeftOpen/>:<PanelLeftClose/>}</button>
+ <FileCode2/><strong title={path}>{path}</strong><span/>
+ <button title="Wrap lines" aria-label="Wrap lines" aria-pressed={wrap} onClick={()=>soft(!wrap)}><WrapText/></button>
+ <button aria-label="Download file" title="Download file" onClick={()=>download(path.split('/').pop(),raw(data))}><Download/></button>
+ <button aria-label="Replace file" title="Replace file" disabled={busy} onClick={()=>replace.current.click()}><RefreshCcw/></button>
+ <button aria-label="Remove file" title="Remove file" disabled={busy||Object.keys(files).length===1} onClick={()=>ask('Remove')}><Trash2/></button></nav>
  <nav>
  {currentStep&&<><button onClick={()=>run('pipeline',[currentStep])} disabled={busy}>Run function</button>
  <button onClick={()=>{stash(null);trace(true)}}>Trace calls</button><button onClick={()=>queue([...steps,currentStep])}>+ Path</button>
@@ -328,9 +354,9 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  {root.warning&&<div className="warning">{root.warning}</div>}
  {linked.length>0&&<nav>Linked to {owner}{linked.map(f=><button key={f} onClick={()=>visit(index[f],false)}>{f}</button>)}</nav>}
  {data===''&&<div className="mapInfo">Empty file · {path}</div>}
- {binary?<Binary path={path} data={data}/>:<div className="code"><CM key={path} theme={oneDark} height="100%" extensions={path.endsWith('.py')?extensions:[]} value={data} editable={!busy&&!proposal}
- onCreateEditor={v=>editor.current=v} onChange={v=>{if(v!==data)commit({...files,[path]:data.includes('\r\n')?v.replaceAll('\n','\r\n'):v})}}/></div>}
- <footer>{shelf.notice||(dirty?'Draft · save or export':'Repository snapshot')}<span>Local browsing · runs send project files to the sandbox</span></footer>
+ {binary?<Binary path={path} data={data}/>:<div className="code"><CM key={path} theme={oneDark} height="100%" extensions={editorExtensions} onUpdate={u=>{if(u.selectionSet||u.docChanged){const pos=u.state.selection.main.head,l=u.state.doc.lineAt(pos);locate([l.number,pos-l.from+1])}}} value={data} editable={!busy&&!proposal}
+ onCreateEditor={v=>{editor.current=v;locate([1,1])}} onChange={v=>{if(v!==data)commit({...files,[path]:data.includes('\r\n')?v.replaceAll('\n','\r\n'):v})}}/></div>}
+ <footer className="editorStatus"><Braces/>{binary?'Binary':path.endsWith('.py')?'Python':path.split('.').at(-1).toUpperCase()}<span>{shelf.notice||(dirty?'Local draft':'Snapshot')}</span>{!binary&&<small>Ln {cursor[0]} &nbsp; Col {cursor[1]}</small>}</footer>
  </article>
  </section>
  <article className="consoleDock"><nav><button title={compact?'Show output':'Hide output'} aria-expanded={!compact} onClick={()=>fold(!compact)}><Terminal/>Execution{compact?<ChevronUp/>:<ChevronDown/>}</button>{roots.length>0&&<select aria-label="Execution root" style={{maxWidth:150}} value={base} onChange={e=>{stash(null);basePath(e.target.value);queue([])}}><option value="">Repo root</option>{roots.map(p=><option key={p}>{p}</option>)}</select>}<input aria-label="Repository JSON input" value={input} onChange={e=>edit(e.target.value)}/>
