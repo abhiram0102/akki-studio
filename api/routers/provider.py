@@ -63,13 +63,14 @@ async def complete(question: Question, fast=False):
             if paired:
                 if data.get("model") != model or not isinstance(data.get("answer"),str) or not data["answer"].strip():
                     raise HTTPException(502, "Expected model unavailable or returned no answer.")
-                return {"model":model, "answer":data["answer"], "prompt_tokens":data.get("prompt_tokens")}
+                return {"model":model, "answer":data["answer"], "prompt_tokens":data.get("prompt_tokens"),"completion_tokens":data.get("completion_tokens")}
             usage = data.get("usage") or {}
             count = usage.get("prompt_tokens") if isinstance(usage, dict) else None
             answer = data["choices"][0]["message"]["content"]
             if not isinstance(answer,str) or not answer.strip() or data["choices"][0].get("finish_reason") == "length":
                 raise HTTPException(502, "Model returned an empty or truncated answer. Try a smaller change.")
             return {"answer": answer, "model": model,
+                    "completion_tokens":usage.get("completion_tokens") if isinstance(usage,dict) else None,
                     "prompt_tokens": count if type(count) is int and count >= 0 else None}
     except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError,OSError):
         raise HTTPException(502,"Check the configured chat completions endpoint and model.")

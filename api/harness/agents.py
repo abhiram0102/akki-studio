@@ -10,6 +10,7 @@ from langgraph.graph import START, END, StateGraph
 from pydantic import BaseModel, Field
 from routers.provider import Question, complete, PROMPT_LIMIT
 from harness.state import Patch
+from harness.slices import symbol_slice, failure_excerpt
 from harness.tools import apply_patch, get_subgraph, run_trace_sandboxed, test_file
 
 
@@ -87,7 +88,7 @@ class Budget:
         result=await asyncio.wait_for(complete(Question(goal=prompt,action=structured),
             fast=role in {"intake","planner"}),self.deadline-time.monotonic())
         self.usage.append(dict(agent=role,model=result["model"],chars=len(prompt),
-                               tokens=result.get("prompt_tokens"),output_chars=len(result["answer"])))
+                               tokens=result.get("prompt_tokens"),completion_tokens=result.get("completion_tokens"),output_chars=len(result["answer"])))
         return result["answer"]
 
 
@@ -148,15 +149,20 @@ def evidence_agent(job,budget,emit):
 
 def localizer_agent(job,budget,emit):
     async def locate(d):
-        paths,code=get_subgraph(job,d["seeds"],d["hops"],min(job.token_budget,14500))
+        limit=min(job.token_budget,14500)
+        packet=symbol_slice(job,d["cases"],limit) if d.get("cases") else None
+        paths,code=packet or get_subgraph(job,d["seeds"],d["hops"],limit)
         return LocalizationReport(paths=paths,excerpt=code,hops=d["hops"])
     return agent("localizer",locate,["graph traversal","source excerpts"],budget,emit)
 
 
 def patch_agent(source,budget,emit,role="builder"):
     async def patch(d):
+        failure=d["failure"][-2400:] if role=="single" else failure_excerpt(d["failure"])
         prompt=('Fix the defect in the existing implementation. Return JSON only {"edits":[{"path":"exact path","before":"unique exact source substring","after":"replacement"}]}. Minimal edits. Preserve tests and interfaces, no hardcoded cases or external dependencies. Use exact whitespace.\n'
-            +d["request"][:2600]+"\n"+d["context"]+"\nFailure:\n"+d["failure"][-2400:]+"\nPrior attempt:\n"+d.get("feedback","")[:1500])
+            +d["request"][:2600]+"\n"+d["context"]+"\nFailure:\n"+failure+"\nPrior attempt:\n"+d.get("feedback","")[:1500])
+        if role!="single":
+            prompt+="\nEditable paths: "+str([p for p in d["paths"] if not test_file(p)])+"\nCopy the shortest unique original span verbatim. Escape newlines and quotes in JSON. Fix the general rule, including callers."
         edits=parse(await budget.infer(role,prompt),Patch)
         changes,diff=apply_patch(source,d["paths"],edits)
         return PatchArtifact(changes=changes,diff=diff)
@@ -186,6 +192,9 @@ def critic_agent(budget,emit):
         added="\n".join(l[1:] for l in d["diff"].splitlines() if l.startswith("+"))
         if re.search(r"(?i)(?:api_key|password|secret)\s*=\s*['\"][^'\"]{6,}|pytest\.skip\(|\.only\(|PRIVATE KEY-----",added):
             return CriticVerdict(verdict="block",critique="Possible secret or test bypass")
-        raw=await budget.infer("critic",'Independently audit the diff against the goal and test delta. Reject hardcoding, unrelated changes, access-control bypasses and test weakening. Report only concrete defects. JSON only {"verdict":"approve|revise|block","critique":"specific evidence"}.\n'+d["request"][:2400]+"\n"+d["diff"][:15000]+"\n"+str(d["delta"])[:1800])
+        delta=d["delta"]
+        if isinstance(delta,dict) and "cases" in delta:
+            delta={k:v for k,v in delta.items() if k not in {"cases","tail"}}|{"tested":len(delta["cases"])}
+        raw=await budget.infer("critic",'Independently audit the diff against the goal and test delta. Reject hardcoding, unrelated changes, access-control bypasses and test weakening. Require a concrete failing input or violated requirement for revision. Preserve legitimate domain heuristics. JSON only {"verdict":"approve|revise|block","critique":"specific evidence"}.\n'+d["request"][:2400]+"\n"+d["diff"][:15000]+"\n"+str(delta)[:900])
         return parse(raw,CriticVerdict)
     return agent("critic",inspect,["AST parse","secret patterns","test integrity","diff review"],budget,emit)

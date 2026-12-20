@@ -3,6 +3,7 @@ import re
 
 from langgraph.types import interrupt
 from .state import Patch
+from .slices import symbol_slice
 from .tools import apply_patch, digest, get_subgraph, run_trace_sandboxed
 from routers.provider import complete, Question, PROMPT_LIMIT
 
@@ -31,7 +32,9 @@ def nodes_for(job):
 
     def pack_context(s):
         budget = min(job.token_budget, PROMPT_LIMIT-len(job.task_prompt)-8000)
-        paths, text = get_subgraph(job, s["suspects"], s["hops"], budget)
+        cases=s["baseline"].get("cases",{})
+        packet=symbol_slice(job,cases,budget) if cases and not s.get("retry_count") else None
+        paths, text = packet or get_subgraph(job, s["suspects"], s["hops"], budget)
         return {"selected":paths,"packed":text,"tokens_used":len(text.encode()),
                 "stop":"" if paths else "No eligible source fits the context budget"}
 

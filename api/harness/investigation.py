@@ -39,6 +39,9 @@ async def investigate(job,brief,execute,budget,emit):
     frames=evidence["frames"]+evidence["capture"].get("frames",[])
     extra=[f.get("file") or f.get("path") for f in frames]
     extra=[p for p in extra if p in job.files and p not in findings["context"]["paths"]]
-    if extra:
+    if any(v!="passed" for v in evidence["cases"].values()):
+        findings["context"]=await locate("Follow failing tests and symbol references",
+            {"seeds":list(dict.fromkeys([*findings["context"]["paths"],*extra])),"hops":2,"cases":evidence["cases"]})
+    elif extra:
         findings["context"]=await locate("Include observed frames",{"seeds":[job.focus.split(":")[0],*extra],"hops":2})
     return findings

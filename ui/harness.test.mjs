@@ -267,3 +267,15 @@ test('repair graph uses relative paths, omits protected files and binds approval
  assert.equal(id,await fingerprint({...files,'api/.env':'updated'},'api/'))
  assert.ok(graph.nodes.size>0)
 })
+
+import {usage,paired} from './benchmarkStats.mjs'
+
+test('benchmark measures complete pairs and counts the critic',()=>{
+ const single={arm:'single',case:'a',calls:[{tokens:100,completion_tokens:20}]}
+ const team={arm:'team',case:'a',calls:[{tokens:50,completion_tokens:10},{tokens:10,completion_tokens:20}]}
+ assert.deepEqual(paired([single,team,{...team,case:'b'}]),{count:1,input:-40,total:-25})
+ assert.equal(usage([team]).total,90)
+ assert.equal(paired([single,{...team,calls:[]}]).input,null)
+ assert.equal(paired([single,{...team,calls:[{tokens:70}]}]).total,null)
+ assert.equal(paired([single,{...team,source:'different'}]).count,0)
+})
