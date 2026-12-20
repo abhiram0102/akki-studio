@@ -65,3 +65,65 @@ def test_skip(): pytest.skip()
         plain = await run_trace_sandboxed(job, {})
         self.assertEqual(plain["cases"], baseline["cases"])
         self.assertFalse(plain["spectra"])
+
+
+    async def test_worker_flow_is_abstract_and_test_local(self):
+        from harness.tools import run_trace_sandboxed
+        from harness.localization import differential
+        job = Job(repo_id="flow", mode="eval", task_prompt="group", focus="test_app.py",
+                  files={"lib.py":"""def group(items):
+    first = items[0][0]
+    if first:
+        items = list(items)
+    pairs = sorted(items, key=lambda x: (x[0], x[1]))
+    return [x[0] for x in pairs]
+""", "test_app.py":"""from lib import group
+def test_fail(): assert group([(0, "private1"), (0, "private2")]) == [0]
+def test_pass(): assert group([(1, "private3"), (2, "private4")]) == [1, 2]
+"""})
+        base = await run_trace_sandboxed(job, {}, coverage=True)
+        rows = base["flow"]
+        self.assertNotIn("private", str(rows))
+        pos = rows["test_app.py::test_fail"]["lib.py"]
+        self.assertIn([2, "zero"], pos)
+        self.assertIn([3, "bypass"], pos)
+        self.assertIn([5, "shared-prefix"], pos)
+        self.assertIn([6, "duplicate-output"], pos)
+        self.assertIn([3, "body"], rows["test_app.py::test_pass"]["lib.py"])
+        self.assertEqual(differential(job, base)["lib.py"][0], 1)
+        self.assertEqual(base["cases"], (await run_trace_sandboxed(job, {}))["cases"])
+
+    def test_method_context_keeps_caller_and_budget(self):
+        from harness.slices import flow_slice
+        job = Job(repo_id="flow", mode="eval", task_prompt="convert", focus="test_app.py",
+                  files={"lib.py":"""class Failure:
+    def __init__(self, reason):
+        self.reason = reason
+
+def check():
+    return Failure("reason")
+""","test_app.py":"def test_error(): assert False"})
+        self.assertIsNone(flow_slice(job, "lib.py", 3, {}, 15))
+        paths, text = flow_slice(job, "lib.py", 3, {"test_app.py::test_error":"incomplete"}, 512)
+        self.assertEqual(paths, ["lib.py", "test_app.py"])
+        self.assertIn("def check", text)
+        self.assertIn("def __init__", text)
+        self.assertLessEqual(len(text.encode()), 512)
+
+    def test_flow_slice_deduplicates_and_prioritizes_direct_calls(self):
+        from harness.slices import flow_slice
+        job = Job(repo_id="slice", mode="eval", task_prompt="normalize", focus="test_x.py",
+                  files={"lib.py":"""def normalize(value):
+    return value.lower()
+
+def unrelated():
+    return normalize("unused")
+
+def convert(raw):
+    return normalize(raw)
+""","test_x.py":"def test_change(): assert convert('A') == 'a'"})
+        _, text = flow_slice(job, "lib.py", 2, {"test_x.py::test_change":"incomplete"}, 512)
+        self.assertEqual(text.count("def normalize"), 1)
+        self.assertIn("def convert", text)
+        self.assertNotIn("def unrelated", text)
+        self.assertIn("def test_change", text)

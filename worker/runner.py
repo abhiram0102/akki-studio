@@ -36,13 +36,14 @@ def restrict():
 
 # Record pytest outcomes separately from program output. In particular, never
 # infer that tests ran from a success-looking line printed by a project.
-SUITE = """
+SUITE = Path(__file__).with_name("flow.py").read_text() + "\n" + """
 import ast, json, os, pytest, sys
 
 # Keep only project line numbers and equality at simple numeric comparisons.
 # No operand values, project expressions or overloaded comparisons are evaluated.
 root = os.getcwd() + os.sep
 comparisons = {}
+flow_sites = {}
 remaining = 12000
 line_budget = 500000
 byte_budget = 200000
@@ -53,6 +54,7 @@ def comparison_sites(path):
         try:
             with open(path, encoding="utf8") as src:
                 tree = ast.parse(src.read(200000))
+            flow_sites[path] = Sites(tree)
             for node in ast.walk(tree):
                 if (isinstance(node, ast.Compare) and len(node.ops) == 1
                         and isinstance(node.left, ast.Name)
@@ -68,6 +70,8 @@ class Results:
         self.cases = {}
         self.excluded = 0
         self.spectra = {}
+        self.flow = {}
+        self.flow_bytes = 0
         self.failures = []
 
     @pytest.hookimpl(hookwrapper=True)
@@ -77,6 +81,7 @@ class Results:
             yield
             return
         hits = {}
+        flow = Flow()
         def trace(frame, event, arg):
             global remaining, line_budget
             filename = frame.f_code.co_filename
@@ -97,6 +102,8 @@ class Results:
                     if type(a) in (int, float) and type(b) in (int, float) and a == b:
                         lines.add(-line)
                 remaining -= len(lines) - before
+            if event in ("line", "return") and filename in flow_sites:
+                flow.observe(frame, event, arg, filename[len(root):], flow_sites[filename])
             return trace
         sys.settrace(trace)
         try:
@@ -104,6 +111,11 @@ class Results:
         finally:
             sys.settrace(None)
             self.spectra[item.nodeid] = {p: sorted(v) for p, v in hits.items()}
+            if self.flow_bytes < 100000 and flow.budget > 0:
+                self.flow[item.nodeid] = {p: sorted(v) for p, v in flow.features.items()}
+                self.flow_bytes += len(json.dumps({item.nodeid:self.flow[item.nodeid]}))
+                if self.flow_bytes >= 100000:
+                    self.flow.clear()
             byte_budget -= len(json.dumps({item.nodeid:self.spectra[item.nodeid]}))
             if remaining <= 0 or byte_budget <= 0:
                 remaining = 0

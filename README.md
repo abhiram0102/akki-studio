@@ -18,12 +18,23 @@ We ran Qwen4-35B-A3B-Fable-5-Q8_0 on ten small Python projects with seeded bugs.
 | Original graph + trace | 10/10 | 5/10 | Unmeasured | 2,256 |
 | Compact graph + trace | 10/10 | 5/10 | 10/10 | 610.5 |
 | Compact + differential execution | 10/10 | 6/10 | 10/10 | 617.5 |
+| Compact + flow and predicates | 10/10 | **9/10** | 10/10 | **568** |
 
-**Comparing failing and passing tests moved initial localization from 5/10 to 6/10.** The cache defect surfaced when two numeric operands were equal only in the failing case. Four defects still tied on execution evidence and the fallback ranking missed them. Median token use remained 73% below the original graph run.
+**Initial localization improved from 6/10 to 9/10.** The final run used 5,693 tokens across ten tasks, down from 6,157. Pagination still ranked a caller-side helper ahead of the faulty implementation. These are development fixtures, and the prompts changed during evaluation.
 
-We also seeded one fresh regression in each of three real project slices. Initial ranking found 2/3 files without coverage and 3/3 with it. Qwen restored the exact original implementation in each case. All 114 selected tests passed afterward. These small, separate Repair runs do not establish general performance on entire repositories or naturally occurring bugs.
+### Historical bugs from three repositories
 
-[Protocol and research](benchmarks/README.md) · [Original trials](benchmarks/qwen.jsonl) · [Compact trials](benchmarks/compact.jsonl) · [Differential trials](benchmarks/differential.jsonl) · [External trials](benchmarks/external.jsonl) · [Worker isolation and approval](docs/architecture.md)
+We ran regression tests from real fixes against each parent revision. Both versions ranked all three faulty files first. Qwen repaired one issue with the previous build and two with the new build.
+
+| Selected suite | Tests | Failures before repair | Verified repair | Tokens before → after |
+| --- | ---: | ---: | --- | ---: |
+| AKKI | 26 | 2 | No, both failures remained | 2,700 → 1,880 |
+| Packaging | 50 | 4 | Yes | 2,387 → 1,498 |
+| Humanize | 241 | 1 | Yes | 4,813 → 4,861 |
+
+Total usage fell from 9,900 to 8,239 tokens. Humanize used 48 more tokens. This small comparison covers selected Python modules and tests, with no claim of a universal token ceiling.
+
+[Protocol and all development runs](benchmarks/README.md) · [Flow results](benchmarks/flow.jsonl) · [Historical results](benchmarks/history-after.jsonl) · [Worker isolation and approval](docs/architecture.md)
 
 ## Run locally
 

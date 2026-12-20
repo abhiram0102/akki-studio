@@ -4,5 +4,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends libseccomp2 && 
 RUN pip install --no-cache-dir "pytest>=8,<10"
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/node
 WORKDIR /opt
-COPY runner.py trace_job.py studio-node.cjs ./
+COPY flow.py runner.py trace_job.py studio-node.cjs ./
 CMD ["python","-B","runner.py"]

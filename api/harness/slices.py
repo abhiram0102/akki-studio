@@ -9,7 +9,7 @@ def failure_excerpt(log):
 
 
 def definitions(text):
-    tree=ast.parse(text)
+    tree=text if isinstance(text, ast.Module) else ast.parse(text)
     names={}
     for node in tree.body:
         if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
@@ -120,3 +120,73 @@ def symbol_slice(job,cases,budget):
                     parts.append(hint)
                     remaining-=len(hint.encode())
     return paths,"".join(parts)
+
+
+def flow_slice(job, path, line, cases, budget):
+    """Anchor at a method or function, then include callers and read dependencies."""
+    source = job.files[path]
+    try:
+        tree = ast.parse(source)
+        names = definitions(tree)
+    except (SyntaxError, RecursionError):
+        return None
+    funcs = (ast.FunctionDef, ast.AsyncFunctionDef)
+    functions = [n for n in ast.walk(tree) if isinstance(n, funcs)]
+    primary = min((n for n in functions if n.lineno <= line <= n.end_lineno),
+                  key=lambda n: n.end_lineno - n.lineno, default=None)
+    if primary is None:
+        return None
+    owner = next((c.name for c in ast.walk(tree)
+                  if isinstance(c, ast.ClassDef) and primary in c.body), None)
+    symbol = owner if owner and primary.name == "__init__" else primary.name
+    lines = source.splitlines(keepends=True)
+    paths, parts, seen = [path], ["--- "+path+" ---\n"], set()
+    remaining = min(budget, 4800) - len(parts[0].encode())
+
+    def include(node, rows, header=""):
+        nonlocal remaining
+        if node in seen:
+            return True
+        start = node.lineno - 1
+        skip = set()
+        if isinstance(node, funcs) and ast.get_docstring(node) is not None:
+            doc = node.body[0]
+            if doc.lineno > node.lineno:
+                skip.update(range(doc.lineno - 1, doc.end_lineno))
+        block = header + "".join(rows[i] for i in range(start, node.end_lineno) if i not in skip) + "\n"
+        size = len(block.encode())
+        if size > remaining:
+            return False
+        remaining -= size
+        parts.append(block)
+        seen.add(node)
+        return True
+
+    if not include(primary, lines):
+        return None
+    related = [n for n in functions if n != primary and symbol in targets(n)]
+    failures = list(failing_tests(job, cases))
+    invoked = {name for _, test in failures for name in targets(test)}
+    direct = [n for n in related if n.name in invoked]
+    if direct:
+        related = direct
+    if not owner and not related:
+        # Standalone functions may rely on large module-level lookup tables.
+        focused = job.model_copy(update={"focus": f"{path}:{primary.name}"})
+        return symbol_slice(focused, cases, budget)
+    for node in related[:2]:
+        include(node, lines)
+    for node in [primary, *related[:2]]:
+        for key in references(node):
+            ref = names.get(key)
+            if isinstance(ref, (ast.Assign, ast.AnnAssign)) and ref.end_lineno-ref.lineno < 5:
+                include(ref, lines)
+    for node in [primary, *related[:2]]:
+        for key in references(node):
+            ref = names.get(key)
+            if isinstance(ref, funcs):
+                include(ref, lines)
+    for test, node in failures:
+        if include(node, job.files[test].splitlines(keepends=True), "--- tests: "+test+" ---\n") and test not in paths:
+            paths.append(test)
+    return paths, "".join(parts)

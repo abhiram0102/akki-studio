@@ -13,7 +13,7 @@ docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/run.py --com
 docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/validate.py
 ```
 
-For a fresh run, [configure the model](../README.md#ask-ai) and recreate Studio with the new settings. The current paired run compares lexical retrieval and compact retrieval with differential execution. It makes 40 model calls and sends fixture code and execution evidence to the configured provider. Use a provider that returns prompt and completion usage for both calls. Missing usage yields an unknown median. Use a UTF-8 shell for redirection.
+For a fresh run, [configure the model](../README.md#ask-ai) and recreate Studio with the new settings. The current paired run compares lexical retrieval with compact retrieval using differential execution and flow features. It makes 40 model calls and sends fixture code and execution evidence to the configured provider. Use a provider that returns prompt and completion usage for both calls. Missing usage yields an unknown median. Use a UTF-8 shell for redirection.
 
 ```sh
 docker compose up -d --build
@@ -70,7 +70,7 @@ For each observation, let $f$ and $p$ count failing and passing tests that reach
 
 Only the peaks survive in the baseline checkpoint. Missing coverage, no passing or failing group, or worker collection limits disable the differential. The limits are 12,000 distinct hits across cases, 500,000 project line events and a 200,000-byte serialized spectrum budget. Pass `differential: false` in a Repair job to disable it.
 
-The [new run](differential.jsonl) uses the same compact arm label as the earlier run. It consumed 6,157 tokens total, with 6/10 first-file hits. The four remaining misses were pagination, leaderboard, manifest and telemetry. Both visible tests reached the same observed lines and boundaries in these tasks. Recompute the summary with
+The [line and boundary run](differential.jsonl) at revision `5c314d9` uses the same compact arm label as the earlier run. It consumed 6,157 tokens total, with 6/10 first-file hits. The four remaining misses were pagination, leaderboard, manifest and telemetry. Both visible tests reached the same observed lines and boundaries in these tasks. Recompute the summary with
 
 ```sh
 docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/run.py --compact-only --report /benchmarks/differential.jsonl
@@ -96,4 +96,39 @@ git -C ../eval-boltons checkout d31d821d56c8f7756af9c30a864077f2e5855321
 git clone https://github.com/more-itertools/more-itertools.git ../eval-more
 git -C ../eval-more checkout 38a26e64cb4527d8130cc1c64bb182cd3841946e
 docker compose run --rm -T -e PYTHONPATH=/app -v "$PWD/../eval-boltons:/repos/boltons:ro" -v "$PWD/../eval-more:/repos/more-itertools:ro" studio python /benchmarks/external.py /benchmarks/public-cases.json
+```
+
+## Flow and predicate analysis
+
+The [worker](../worker/flow.py) observes approximate local definition-to-use relationships, missing and zero values, branch transitions, boolean returns, repeated output elements, shared tuple prefixes and zero-valued inputs exposed to truth filters. Only line numbers and category labels enter the extra coverage report. The localizer scores distinct observations per test with the same Ochiai formula. It drops the extra features when a required test lacks a report. Each test has a 150,000-event observation limit and the suite has a 100,000-byte flow limit. The existing overall worker limits still apply.
+
+These signals are hints. A line event cannot prove every expression on that line executed. Large objects, custom types, other threads and complex control flow can escape observation. The [slice builder](../api/harness/slices.py) uses function and method boundaries, direct callers, constants and failing test references. Prompt compression removes redundant hop labels and duplicate pytest assertion text. The feature tables stay local.
+
+The [fixture run](flow.jsonl) newly localized leaderboard, manifest and telemetry. Pagination remains tied on observed execution evidence. The earlier [line-only comparison](differential.jsonl) and the new run used the same provider and two calls per task. The token count includes input and generated text. Across the original ten, median usage fell from 617.5 to 568 and total usage fell from 6,157 to 5,693.
+
+## Historical regression protocol
+
+[Before](history-before.jsonl) and [after](history-after.jsonl) are paired by project. The previous version was revision `5c314d9`. The [runner](history.py) checks the parent implementation against tests from the fixing commit, then checks the same tests with the upstream implementation. Only the parent source, issue description and regression tests enter the repair job. There is no artificial mutation. Each trial allows one plan and one patch. A successful patch must pass verification and an independent rerun with the same test IDs.
+
+* AKKI used the real historical noisy-page discovery regression, with two implementation modules and two test files. Both failures remained after Qwen edited the correct file. The source, test content, patches and raw traces remain private.
+* [Packaging](https://github.com/pypa/packaging/commit/8efde605cc2666f4ab75e028b578b395ba288401) covers self-inclusion through alternate group spellings.
+* [Humanize](https://github.com/python-humanize/humanize/commit/ca892b368a535a79cc5e2181d052245b94fd6652) covers rounding carry for large numbers.
+
+The public projects were new to this benchmark. AKKI was used previously, with a different defect. Training exposure is unknown. The same bugs were revisited during development, so the results are exploratory. A passing project suite does not prove equivalence to the upstream fix. The two public cases use their package sources and targeted test modules, excluding unrelated suites.
+
+### Audit trail
+
+Run `python benchmarks/compare.py` to check report pairing, provider usage arithmetic and summary metrics. Intermediate reports are included to expose regressions. The pilot shortened the planning instruction and lost exact-path diagnoses. The intermediate run restored path output. The slice run removed duplicate definitions but lost repair accuracy. The final prompt restored the original instruction and removed repeated assertions. In [the fallback run](history-fallback.jsonl), AKKI exceeded the initial 30,000-event per-test flow cap. After increasing it, all 26 cases contributed. The final historical report replaces only that row with [the cap rerun](history-cap.jsonl). The public suites and fixtures fit the original limit. Development runs are separate measurements, excluded from each reported single-run total.
+
+### Reproduce the public historical cases
+
+Use Python, Git and the configured Docker Compose project. The wheel build generates Humanize's version module from its parent checkout. Use a fresh output directory. The preflight needs no model. Remove `--check` to run Qwen with the configured provider.
+
+```sh
+git clone https://github.com/pypa/packaging.git ../eval-packaging
+git clone https://github.com/python-humanize/humanize.git ../eval-humanize
+git -C ../eval-humanize worktree add --detach ../eval-humanize-parent 'ca892b368a535a79cc5e2181d052245b94fd6652^'
+python -m pip wheel --no-deps ../eval-humanize-parent -w ../eval-humanize-dist
+python benchmarks/prepare_history.py --packaging ../eval-packaging --humanize ../eval-humanize --wheel ../eval-humanize-dist/humanize-*.whl --out ../studio-history-public
+docker compose run --rm -T -e PYTHONPATH=/app -v "$PWD/../studio-history-public:/cases:ro" studio python /benchmarks/history.py /cases/packaging.json /cases/humanize.json --check
 ```

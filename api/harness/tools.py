@@ -74,7 +74,7 @@ def get_subgraph(job, seeds, hops, budget):
 
 
 async def run_trace_sandboxed(job, changes, *, coverage=False):
-    spectra, failures = {}, []
+    spectra, failures, flow = {}, [], {}
     files = {**job.files, **changes}
     modes = set()
     for path in files:
@@ -108,6 +108,7 @@ async def run_trace_sandboxed(job, changes, *, coverage=False):
                 rows = tests.get("cases") or {}
                 cases.update(rows)
                 if coverage and mode == "suite":
+                    flow = tests.get("flow", {})
                     spectra = tests.get("spectra", {})
                     failures = tests.get("failures", [])
                 if not rows or tests.get("excluded") or any(v != "passed" for v in rows.values()):
@@ -118,7 +119,7 @@ async def run_trace_sandboxed(job, changes, *, coverage=False):
             elapsed += result.get("ms",0)
             codes.append(result.get("exit_code"))
     log = "\n".join(logs)
-    return dict(spectra=spectra, failures=failures, elapsed_ms=elapsed,passed=passed, cases=cases, frames=frames, tail="\n".join(log.splitlines()[-40:])[-4000:],
+    return dict(flow=flow, spectra=spectra, failures=failures, elapsed_ms=elapsed,passed=passed, cases=cases, frames=frames, tail="\n".join(log.splitlines()[-40:])[-4000:],
                 code=next((v for v in codes if v), codes[-1]),
                 exception=next(iter(re.findall(r"(?m)\b(\w+(?:Error|Exception))\b", log)), None),
                 output=digest(json.dumps(outputs,sort_keys=True)) if job.trace else None)

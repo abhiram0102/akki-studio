@@ -1,0 +1,1 @@
+{"project": "AKKI", "files": 4, "tests": 26, "failing": 2, "top": true, "diagnosis": true, "passed": false, "failed_after": 2, "edited_target": true, "tokens": 1880, "calls": [{"model": "Qwen4-35B-A3B-Fable-5-Q8_0", "prompt_tokens": 854, "completion_tokens": 83}, {"model": "Qwen4-35B-A3B-Fable-5-Q8_0", "prompt_tokens": 874, "completion_tokens": 69}]}

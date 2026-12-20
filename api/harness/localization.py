@@ -77,6 +77,9 @@ def differential(job, baseline):
               t.split("::")[0].endswith(".py")}
     if not failed or not passed or not (failed | passed) <= rows.keys():
         return {}
+    flow = baseline.get("flow", {})
+    if not isinstance(flow, dict) or not (failed | passed) <= flow.keys():
+        flow = {}
     counts = [Counter(), Counter()]
     for test in failed | passed:
         if not isinstance(rows[test], dict):
@@ -87,9 +90,20 @@ def differential(job, baseline):
             if not isinstance(lines, list) or any(type(n) != int or not n for n in lines):
                 return {}
             counts[test in failed].update((path, n) for n in set(lines))
+        extra = flow.get(test, {})
+        if isinstance(extra, dict):
+            for path, features in extra.items():
+                if path not in rows[test] or path not in job.files or test_file(path) or not isinstance(features, list):
+                    continue
+                seen = set()
+                for pair in features:
+                    if (isinstance(pair, list) and len(pair) == 2 and type(pair[0]) is int
+                            and pair[0] > 0 and isinstance(pair[1], str)):
+                        seen.add((path, pair[0], pair[1]))
+                counts[test in failed].update(seen)
     peaks = {}
     for key, hits in counts[1].items():
-        path, line = key
+        path, line = key[:2]
         score = hits / math.sqrt(len(failed) * (hits + counts[0][key]))
         # Prefer explicit boundary observations, then earlier lines, on ties.
         peaks[path] = max(peaks.get(path, (0, False, 0)), (score, line < 0, -abs(line)))
