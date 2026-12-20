@@ -137,6 +137,16 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 | **Plan** | Translate requirements into a dependency-ordered file plan. | Review owners, checks and risks. **Use plan in Build** submits the plan for a fresh Build review. |
 | **Build** | Stage source and tests, verify them in the worker and request an independent review. | Use trusted code. Approve the file plan and final patch separately. **Apply to draft** updates the editor. Save to folder explicitly. |
 
+### Shared project memory
+
+Open **Ask AI → Project memory** in the editor or execution graph. Record a project-wide decision, then run Ask, Plan, Build or Repair. **Last retrieval** lists candidate records and their distance from the selected file. Each model call receives a role-specific subset, capped at 1,300 characters and further limited by available prompt space. The benchmark runs independently of project memory.
+
+- **Continue later** by reopening a browser snapshot or the same linked directory in the same browser profile and origin. Linked folders use browser storage and directory handle identity. Save a snapshot for browser copies. A fresh ZIP import starts a separate workspace.
+- **Check the evidence** using record IDs and run IDs. Studio remembers file versions, source relationships, short code summaries, observed frame locations, test failures, plans, decisions and approved fixes. A sandbox-only candidate is labeled separately. An approved overlay becomes eligible for recall when the changed files match it. Approval does not write to disk.
+- **Manage retention** with **Clear project memory**. The local API stores the graph alongside its checkpoints in the Docker volume. It retains the latest 400 operational records per workspace and keeps decisions until cleared. The panel lists the latest 30. Browser snapshots, chat and LangGraph checkpoints are separate copies. Clear those independently.
+
+Keep sensitive projects and secrets out of model requests. Memory can contain short code or diagnostic excerpts. Selected records reach the configured model. This is a local single-user service. Project IDs separate workspaces and do not provide account authentication.
+
 ### How the Python supervisor works
 
 1. Intake receives the request, recent answers and repository metadata. If the model reports clarity below 0.8 or asks a question, the graph pauses. **Send reply** resumes the SQLite checkpoint and repeats intake with your answers. The score is a model estimate.

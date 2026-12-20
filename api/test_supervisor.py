@@ -40,3 +40,23 @@ class Contracts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"redefines"):
             validate_test("test_ledger.py","def validate_csv(text): pass",{"main.py":"def validate_csv(text): pass"})
         validate_test("test_ledger.py","from main import validate_csv",{"main.py":"def validate_csv(text): pass"})
+
+    def test_file_owner_cannot_replace_code_with_tests(self):
+        from harness.supervisor import validate_owner
+        source="def resolve(pairs): return sorted(pairs)"
+        with self.assertRaisesRegex(ValueError,"Test definitions"):
+            validate_owner("identity.py",source+"\ndef test_pairs(): assert resolve([])==[]",source)
+        validate_owner("identity.py",source,source)
+
+    def test_fenced_brief_extra_answer(self):
+        from harness.agents import TaskBrief,CriticVerdict,parse
+        brief=TaskBrief(goal="Explain this module",clarity_score=1,
+                        success_criteria=["Cite source"],subtask_plan=["Inspect source"])
+        fence=chr(96)*3
+        raw=fence+"json\n"+brief.model_dump_json()+"\n"+fence+"\nUNKNOWN"
+        self.assertEqual(parse(raw,TaskBrief),brief)
+        with self.assertRaises(ValueError):
+            parse(raw+raw,TaskBrief)
+        verdict=CriticVerdict(verdict="block",critique="Needs tests")
+        with self.assertRaises(ValueError):
+            parse(fence+"json\n"+verdict.model_dump_json()+"\n"+fence+"\nUNKNOWN",CriticVerdict)

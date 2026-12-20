@@ -3,6 +3,7 @@ import re
 
 from langgraph.types import interrupt
 from .state import Patch
+from .knowledge import context
 from .slices import symbol_slice
 from .tools import apply_patch, digest, get_subgraph, run_trace_sandboxed
 from routers.provider import complete, Question, PROMPT_LIMIT
@@ -44,6 +45,9 @@ def nodes_for(job):
             "Observed request: "+json.dumps(evidence)[:700],
             "Runtime frames: "+json.dumps((s["evidence"].get("frames",[])+s["baseline"].get("frames",[]))[:10])[:900],
             "Baseline: "+s["baseline"].get("tail","")[-1200:],s["packed"],instruction,"/no_think"])
+        history=context(s.get("recalled"),"repair",PROMPT_LIMIT-len(prompt)-1)
+        if history:
+            prompt=history+"\n"+prompt
         result = await complete(Question(goal=prompt,action=action))
         return result["model"],result["answer"].strip()
 

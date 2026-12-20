@@ -1,3 +1,4 @@
+import {newSpace,folderSpace} from './projectIdentity.mjs'
 import {studioSources} from './studioSources.mjs'
 import {scan,include,readGraph,persist,parseGraph,graphPath} from './localFolder.mjs'
 import {persistentMemory} from './team.mjs'
@@ -91,7 +92,8 @@ function Binary({path,data}){
 export default function Repository({initial,studioFiles,name,back,apply,visible}){
  const shelf=useShelf()
  const [session,setSession]=useState({mode:'Ask'})
- const workspace={session,setSession,applyBatch:changes=>{
+ const [space,setSpace]=useState(newSpace)
+ const workspace={space,session,setSession,applyBatch:changes=>{
   const next={...files,...changes}
   if(!folderLink&&files['main.py']===''&&Object.keys(files).length===1&&!Object.hasOwn(changes,'main.py')&&session.run?.stack&&session.run.stack!=='python')delete next['main.py']
   commit(next,Object.keys(changes)[0])
@@ -107,7 +109,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  function launch(explore){
   if(dirty&&!window.confirm('Replace your current unsaved draft?'))return
   const next=explore?{...studioSources}:{'main.py':''}
-  linkFolder(null);commit(next,'main.py');setSession({mode:'Ask'});title(explore?'Studio API':'Untitled');enter();queryReset()
+  setSpace(newSpace());linkFolder(null);commit(next,'main.py');setSession({mode:'Ask'});title(explore?'Studio API':'Untitled');enter();queryReset()
   setFlow(false);level(!explore);expand(new Set());toggle(new Set());bind({});arrange({});stash(null);queue([]);basePath('');edit('{}');mark(false);print(explore?'Select a connection to inspect its source.':'Ready to run main.py')
  }
  const [requests,capture]=useState(false),[layout,arrange]=useState({}),[draftGraph,stash]=useState(null)
@@ -204,7 +206,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    try{return await saveLocal(g)}
    catch(e){report(e.message);shelf.say(e.message);return}
   }
-  const id=await shelf.save({session,files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
+  const id=await shelf.save({space,session,files,label,links,input,base,layout,path,graph:g,expanded:[...expanded]})
   if(id&&latest.current===files)mark(false)
   return id
  }
@@ -212,6 +214,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  async function reopen(id,confirmed=false){
   if(dirty&&!confirmed){requestSwitch(id);return}
   const snap=await shelf.read(id)
+  setSpace(snap.space||newSpace())
   linkFolder(null);enter();setFlow(false);commit(snap.files,snap.path);setSession(snap.session||{mode:"Ask"});title(snap.label);bind(snap.links);edit(snap.input);basePath(snap.base)
   arrange(snap.layout);toggle(new Set(snap.expanded));stash(snap.graph);trace(!!snap.graph)
   expand(new Set());queryReset();queue([]);mark(false);shelf.say('Opened saved graph')
@@ -222,11 +225,11 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    const memory=s.run?persistentMemory(s.run):s.memory
    return {mode:'Ask',memory:memory?{...memory,revision:memory.revision+1}:undefined}
   })
-  undo({files,path,links,label,steps,layout,draftGraph,base,folderLink});if(next!==files&&draftGraph&&Object.keys(next).length!==Object.keys(files).length)stash(null);shelf.say('');mark(true);set(next);select(p);preview(null)
+  undo({space,files,path,links,label,steps,layout,draftGraph,base,folderLink});if(next!==files&&draftGraph&&Object.keys(next).length!==Object.keys(files).length)stash(null);shelf.say('');mark(true);set(next);select(p);preview(null)
  }
  function restore(){
   setSession({mode:'Ask'})
-  linkFolder(previous.folderLink);basePath(previous.base);arrange(previous.layout);stash(previous.draftGraph);set(previous.files);select(previous.path);bind(previous.links);title(previous.label);queue(previous.steps);pick('');focus('');undo(null);mark(true)
+  setSpace(previous.space||newSpace());linkFolder(previous.folderLink);basePath(previous.base);arrange(previous.layout);stash(previous.draftGraph);set(previous.files);select(previous.path);bind(previous.links);title(previous.label);queue(previous.steps);pick('');focus('');undo(null);mark(true)
  }
  async function job(action){
   wait(true);fold(false)
@@ -244,6 +247,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    }
    if(await linked.root.requestPermission({mode:'readwrite'})!=='granted')throw Error('Write access was declined. Draft unchanged.')
    const {written,removed}=await persist(linked,files,{layout,path,links,base,graph:g,expanded:[...expanded]})
+   if(!folderLink) setSpace(await folderSpace(linked.root,space).catch(()=>space))
    linkFolder(linked)
    if(latest.current===files)mark(!!removed.length)
    const msg='Saved '+written.length+' files and graph in '+linked.root.name+(removed.length?' / '+removed.length+' removed from draft only. Original files kept.':'')
@@ -318,7 +322,8 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     const start=meta&&Object.hasOwn(incoming,meta.path)?meta.path:startFile(incoming)
     if(mode==='folder')await warmIndex(incoming)
     const linked=directory?{root:directory,baseline:Object.assign(Object.create(null),incoming),graphBytes:local?.bytes}:null
-    linkFolder(linked)
+    const incomingSpace=directory?await folderSpace(directory).catch(()=>newSpace()):newSpace()
+    setSpace(incomingSpace);linkFolder(linked)
     enter();report(keys.length+(keys.length===1?' file':' files')+' imported'+(omitted+list.length-entries.length?' / '+(omitted+list.length-entries.length)+' entries skipped':'')+(linked?' / Linked locally. Save to folder writes changes.':' / Browser copy')+warning);level(keys.length===1||keys.length>1200);commit(incoming,start);setSession({mode:'Ask'})
     title(mode==='folder'?list[0].webkitRelativePath.split('/')[0]:list[0].name.replace(/\.zip$/i,''))
     bind(associations);stash(null);arrange({});focus('');queue([]);basePath('');toggle(new Set());search('');filter(false)
@@ -363,7 +368,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    }
    if(Object.keys(project).length>10000||Object.values(project).reduce((n,v)=>n+(typeof v==='string'?new Blob([v]).size:Math.ceil(v.length/3)*4),0)>42000000)throw Error('Execution limit is 10,000 files and 42 MB. Choose a smaller Execution root. Your folder is still editable.')
    const payload=encodeProject(project)
-   const r=await api('python-studio','POST',{...payload,mode,module:mode.endsWith('suite')?'':module,steps:targets,input:mode.endsWith('suite')?{}:JSON.parse(input)})
+   const r=await api('python-studio','POST',{...payload,memory_id:space,memory_base:base,mode,module:mode.endsWith('suite')?'':module,steps:targets,input:mode.endsWith('suite')?{}:JSON.parse(input)})
    print((r.ok?'PASS':'FAIL')+' · '+r.ms+' ms\n'+r.log)
   })
  }
@@ -416,7 +421,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  <button disabled={busy} onClick={()=>job(()=>saveGraph())}><Save/>{folderLink?'Save to folder':'Browser snapshot'}</button>
  {!folderLink&&window.showDirectoryPicker&&<button disabled={busy} onClick={()=>job(()=>saveLocal())}>Save to folder</button>}
  <select aria-label="Saved graphs" value="" disabled={busy} onChange={e=>{const id=e.target.value;if(id)job(()=>reopen(id))}}><option value="">Saved graphs ({shelf.saved.length})</option>{[...shelf.saved].reverse().map(k=><option key={k}>{k}</option>)}</select><button className="primary" disabled={busy} onClick={()=>trace(true)}><Network/>Execution graph</button>
- {studioFiles!==initial&&studioFiles!==files&&<button disabled={busy} onClick={()=>{linkFolder(null);commit(studioFiles,Object.keys(studioFiles)[0]);focus('');pick('');bind({});queue([]);basePath('')}}>Load Studio draft</button>}
+ {studioFiles!==initial&&studioFiles!==files&&<button disabled={busy} onClick={()=>{setSpace(newSpace());setSession({mode:'Ask'});linkFolder(null);commit(studioFiles,Object.keys(studioFiles)[0]);focus('');pick('');bind({});queue([]);basePath('')}}>Load Studio draft</button>}
  <button title="Export ZIP" aria-label="Export ZIP" disabled={busy} onClick={()=>job(exportRepo)}><Download/></button>
  <button className="askLaunch" aria-pressed={ai} onClick={()=>{talk(!ai);widen(false);isolate(false)}}><Sparkles/>Ask AI</button>
  <input hidden type="file" multiple webkitdirectory="" ref={folder} onChange={e=>importFiles(e,'folder')}/>

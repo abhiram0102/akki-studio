@@ -62,7 +62,7 @@ export function Timeline({events=[]}){
   <summary>{e.agent} · {e.ended?((e.ended-e.started).toFixed(2)+' s'):'started'} {e.calls?.map(c=>c.tokens==null?c.chars+' chars':c.tokens+' tokens').join(' ')}</summary>
   <p>{e.goal}</p><small>{new Date(e.started*1000).toLocaleTimeString()} → {e.ended?new Date(e.ended*1000).toLocaleTimeString():'…'}</small>
   {!!Object.keys(e.args||{}).length&&<pre>{JSON.stringify(e.args,null,2)}</pre>}{e.revisions?.map((r,j)=><p key={j}>{r}</p>)}<small>{e.tools.join(' · ')}</small>
-  {e.calls?.map((c,j)=><p key={j}>{c.model} · {c.output_chars} output chars</p>)}
+  {e.calls?.map((c,j)=><p key={j}>{c.model} · {c.output_chars} output chars · {c.memory_chars||0} memory chars</p>)}
   <pre>{JSON.stringify(e.artifact,null,2)}</pre>
  </details>)}</section>
 }
@@ -85,13 +85,13 @@ function DevelopmentPanel({workspace,files,index,graph,symbol}){
    const hash=await fingerprint(files,'')
    const projectData=project(files,index,graph,symbol,null)
    const {files:source,...selection}=projectData
-   const input=response?session.input:{...selection,mode,stack,repo_id:symbol.path.slice(-200),task_prompt:goal,
+   const input=response?session.input:{...selection,memory_id:workspace.space,mode,stack,repo_id:symbol.path.slice(-200),task_prompt:goal,
     profiles:{...manuals,...session.overrides},history:turns.slice(-3).map(t=>t.question+'\n'+t.answer).join('\n').slice(-3000)}
    if(response&&session.hash!==hash)throw Error('Workspace changed. Start a new request.')
    const job={...input,files:source}
    if(!response)update({input,hash,events:[],result:null,run:null})
    await streamRun(response?'team/'+result.run_id+'/resume':'team/stream',response?{job,answer:response,checkpoint:result.checkpoint}:job,abort.signal,(kind,d)=>{
-    if(kind==='run')update({thread:d.run_id})
+    if(kind==='run')update({thread:d.run_id,recalled:d.recalled})
     if(kind==='agent_start')setSession(s=>({...s,events:[...(s.events||[]),d]}))
     if(kind==='revision')setSession(s=>({...s,events:s.events.map(e=>!e.ended&&e.agent===d.agent?{...e,revisions:[...(e.revisions||[]),d.reason]}:e)}))
     if(kind==='handoff')setSession(s=>({...s,events:s.events.map(e=>e.started===d.started&&e.agent===d.agent?{...e,...d}:e)}))

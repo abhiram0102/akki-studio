@@ -140,3 +140,7 @@
 .repo .agentBody select{width:100%;margin:10px 0}.repo .agentBody input[type=checkbox]{width:auto}.repo .agentBody details details{margin-top:6px;background:#0e1d30}
 
 .repo .agentProgress{position:sticky;top:0;z-index:2;background:#102436;padding:10px 12px;border-left:3px solid #68dbc3;overflow-wrap:anywhere}.repo .agentProgress p{margin:0 0 4px}.repo .agentProgress small{display:block}
+.repo .projectMemory{margin:8px 12px;padding:10px 12px;border:1px solid #394860;background:#101d30;border-radius:10px;font-size:13px;color:#c2cfe2;overflow-wrap:anywhere}
+.repo .projectMemory summary{cursor:pointer;color:#d8cbfa}
+.repo .projectMemory textarea{display:block;width:100%;box-sizing:border-box;margin:10px 0;min-height:62px;background:#091424;border:1px solid #465979;border-radius:8px;padding:8px;color:inherit}
+.repo .projectMemory details,.repo .projectMemory button{margin:6px 4px 4px 0}

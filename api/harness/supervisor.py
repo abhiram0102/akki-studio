@@ -93,6 +93,19 @@ def clarification(raw):
     return ""
 
 
+def validate_owner(path, body, original):
+    """Keep test assignments out of implementation modules and retain their API."""
+    def symbols(text):
+        return {node.name for node in ast.parse(text,path).body
+                if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))}
+    before=symbols(original)
+    after=symbols(body)
+    if any(n.startswith(("test_","Test")) for n in after-before):
+        raise ValueError("Test definitions belong in the separate tests assignment")
+    if before and not after.intersection(before):
+        raise ValueError("Existing module definitions disappeared. Preserve the implementation.")
+
+
 def validate_test(path, body, implementations):
     if not path.endswith(".py"):
         return
@@ -213,7 +226,8 @@ def supervisor(job,budget,emit,saver):
                 +"\nExisting file:\n"+d["original"]+"\nDependencies:\n")
             correction=""
             for attempt in range(3):
-                prompt=prefix+str(d["deps"])[:max(0,PROMPT_LIMIT-len(prefix)-800)]+correction
+                boundary="\nWrite only "+path+". "+("Only tests." if role=="tests" else "Production module only. Do not include tests or other files. Preserve unrelated code.")
+                prompt=prefix+str(d["deps"])[:max(0,PROMPT_LIMIT-len(prefix)-len(boundary)-800)]+correction+boundary
                 raw=await budget.infer(role,prompt,False)
                 if question:=clarification(raw):
                     return {"question":question}
@@ -223,6 +237,8 @@ def supervisor(job,budget,emit,saver):
                         raise ValueError("Invalid generated source")
                     if path.endswith(".py"):
                         ast.parse(body,path)
+                    if role!="tests" and path.endswith(".py") and any(f["owner"]=="tests" for f in s["plan"]["files"]):
+                        validate_owner(path,body,original)
                     if role=="tests":
                         validate_test(path,body,d["deps"])
                     return {"path":path,"changes":{path:body},"length":len(body)}
@@ -231,7 +247,7 @@ def supervisor(job,budget,emit,saver):
                     correction="\nRegenerate this file. Prior output rejected: "+str(exc)[:500]
                     await emit("revision",agent=role,reason=correction)
         out=await agent(role,write,["read dependencies","stage "+path],budget,emit)(
-            spec["purpose"],dict(goal=objective(s),deps=deps,original=original,contracts=s["plan"]["files"]))
+            spec["purpose"],dict(goal=objective(s),deps=deps,original=original,contracts=[f for f in s["plan"]["files"] if f["path"] in spec["needs"]]))
         if out.get("question"):
             return {"question":out["question"],"meter":meter()}
         return {"changes":{**s["changes"],**out["changes"]}}

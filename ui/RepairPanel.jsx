@@ -47,7 +47,7 @@ export default function RepairPanel({workspace,files,graph,index,symbol,traceCon
     const evidence=row?{method:row.method,status:row.status,route:row.route,handler:row.handler,caller:row.caller,
      frames:(row.report?.events||[]).map(({file,name,line,kind})=>({file,name,line,kind}))}:null
     body={...project(files,index,graph,symbol,mode==='explain'?null:traceConfig),
-     task_prompt:task,repo_id:symbol.path.slice(-200),mode,capture:evidence}
+     memory_id:workspace.space,memory_base:root.current,task_prompt:task,repo_id:symbol.path.slice(-200),mode,capture:evidence}
     record([]);show(null);replay([]);setRun(null);seek(0)
    }else{
     if(approved&&initial.current!==files)throw Error('The project changed. Run verification again.')
@@ -58,6 +58,7 @@ export default function RepairPanel({workspace,files,graph,index,symbol,traceCon
    await streamRun(endpoint,body,controller.signal,(kind,data)=>{
     if(kind==='run'){
      id=data.run_id;setRun(id)
+     if(hash)workspace.setSession(s=>({...s,recalled:data.recalled}))
      sessionStorage.setItem('studio.lastRepair',id)
      if(hash)sessionStorage.setItem('studio.repairRoot.'+id,JSON.stringify({hash,base:root.current}))
     }

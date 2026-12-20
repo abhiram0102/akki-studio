@@ -1,4 +1,5 @@
 import asyncio
+from harness import knowledge
 import hashlib
 import json
 import logging
@@ -49,7 +50,8 @@ def stream(key,job,reply=None):
                     budget.__init__(saved["seconds"],saved["calls"],saved["chars"])
                     budget.usage=list(saved["usage"])
                     initial=Command(resume=reply.answer)
-                yield frame("run",run_id=str(key))
+                budget.memory=await asyncio.to_thread(knowledge.recall,job,str(key))
+                yield frame("run",run_id=str(key),recalled=budget.memory)
                 task=asyncio.create_task(graph.ainvoke(initial,cfg))
                 task.add_done_callback(lambda _:queue.put_nowait(None))
                 try:
@@ -60,6 +62,7 @@ def stream(key,job,reply=None):
                     task.cancel()
                     await asyncio.gather(task,return_exceptions=True)
                 state=await graph.aget_state(cfg)
+                await asyncio.to_thread(knowledge.record_job,job,str(key),state.values)
                 result={k:state.values[k] for k in ("status","brief","answer","plan","verification","attempts","verdict") if state.values.get(k) or k=="attempts" and k in state.values}
                 result.update(run_id=str(key),checkpoint=state.config["configurable"]["checkpoint_id"],usage=budget.usage)
                 if state.interrupts:

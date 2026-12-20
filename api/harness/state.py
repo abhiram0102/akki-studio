@@ -30,7 +30,12 @@ class Trace(Strict):
     input: dict | list = Field(default_factory=dict)
 
 
-class Job(Strict):
+class MemoryScope(Strict):
+    memory_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
+    memory_base: str = Field(default="",max_length=500,pattern=r"^([^/\\:]+/)*$")
+
+
+class Job(MemoryScope):
     repo_id: str = Field(min_length=1, max_length=200)
     task_prompt: str = Field(min_length=1, max_length=6000)
     mode: Literal["explain", "debug_and_patch", "eval"]
@@ -77,6 +82,9 @@ class VerificationResult(TypedDict):
 
 
 class HarnessState(TypedDict, total=False):
+    memory_id: str
+    memory_base: str
+    recalled: list[dict]
     repo_id: str
     task_prompt: str
     mode: str

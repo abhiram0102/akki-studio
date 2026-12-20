@@ -127,3 +127,21 @@ sequenceDiagram
 4. Repair sends selected metadata and frames in the job. [nodes.py](../api/harness/nodes.py) uses observed paths to localize code. [slices.py](../api/harness/slices.py) can narrow Python repair context to a definition, failing tests and related code.
 
 Captured requests do not automatically populate every Ask, Plan or Build prompt. A matching source URL is a candidate link. A correlated request records what the instrumented server actually handled.
+
+## 4. Shared project memory
+
+[Repository.jsx](../ui/Repository.jsx) assigns an opaque workspace ID. The [directory registry](../ui/projectIdentity.mjs) compares browser directory handles, and browser snapshots keep the ID locally. Imported project files cannot choose a workspace ID.
+
+```mermaid
+flowchart LR
+  UI[ProjectMemory.jsx] -->|Review, decide, clear| API[routers/memory.py]
+  API --> G[(Local knowledge graph)]
+  Execution[python_studio.py] -->|Trace and test summaries| G
+  Team[routers/team.py] -->|Plans and reviewed changes| G
+  Repair[routers/assistant.py] -->|Failures and approved repairs| G
+  G -->|Two-hop retrieval| Context[Role-specific context]
+  Context --> Team
+  Context --> Repair
+```
+
+[knowledge.py](../api/harness/knowledge.py) stores file-to-file edges, records from individual runs and the file versions each record depends on. It normalizes execution-root paths, follows incoming and outgoing dependencies, and skips records whose required versions are missing or changed. Project-wide decisions have no file dependency. Private agent state and the supervisor checkpoint remain separate. The graph stores evidence summaries rather than raw trace arguments or complete file bodies.

@@ -1,5 +1,7 @@
 """SSE endpoints for the local, single-process Studio API."""
 import json
+import asyncio
+from harness import knowledge
 import logging
 import os
 from uuid import UUID, uuid4
@@ -58,11 +60,12 @@ def stream(key, job=None, decision=None):
                         return
                     initial = Command(resume=decision.approved)
                 else:
-                    initial = dict(repo_id=job.repo_id,task_prompt=job.task_prompt,mode=job.mode,
+                    recalled=await asyncio.to_thread(knowledge.recall,job,str(key))
+                    initial = dict(memory_id=job.memory_id or "",memory_base=job.memory_base,recalled=recalled,repo_id=job.repo_id,task_prompt=job.task_prompt,mode=job.mode,
                                    token_budget=job.token_budget,max_retries=job.max_retries,
                                    retry_count=0,hops=1,hashes=[],failure_history=[],signatures=[],
                                    approval_status="pending",final_status="running",stop="")
-                yield frame("run",run_id=str(key))
+                yield frame("run",run_id=str(key),recalled=[] if decision else recalled)
                 async for event in graph.astream_events(initial,cfg,version="v2"):
                     name = event["name"]
                     if name not in graph.nodes or event["metadata"].get("langgraph_node")!=name:
@@ -78,6 +81,10 @@ def stream(key, job=None, decision=None):
                     if name=="sandbox_verify":
                         yield frame("verify_result",**update["verification"])
                 state = await graph.aget_state(cfg)
+                if job:
+                    await asyncio.to_thread(knowledge.record_job,job,str(key),state.values)
+                elif state.values.get("memory_id") and state.values.get("approval_status")=="approved":
+                    await asyncio.to_thread(knowledge.record_approval,str(key),state.values)
                 result = snapshot(state)
                 if state.interrupts:
                     yield frame("approval_required",**result)

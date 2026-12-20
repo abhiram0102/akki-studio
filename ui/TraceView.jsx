@@ -137,7 +137,7 @@ export default function TraceView({linked,workspace,applyEdit,restored,saveGraph
   try{
    const config=plan(graph,selected,wires,custom)
    const project=Object.fromEntries(Object.entries(files).filter(([p])=>p.startsWith(base)).map(([p,v])=>[p.slice(base.length),v]))
-   const body={...encodeProject(project),parallel,...config,input:JSON.parse(input)}
+   const body={memory_id:workspace.space,memory_base:base,...encodeProject(project),parallel,...config,input:JSON.parse(input)}
    let started=false
    await streamTrace(body,event=>{
     if(!mounted.current)return

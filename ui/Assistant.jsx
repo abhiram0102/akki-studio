@@ -1,3 +1,4 @@
+import ProjectMemory from './ProjectMemory.jsx'
 import React from 'react'
 import {api} from './api.mjs'
 import {AgentPanel} from './AgentPanel.jsx'
@@ -16,6 +17,7 @@ export default function Assistant(props){
   <div className="modeSwitch" role="group" aria-label="Assistant mode">
    {['Ask','Plan','Build','Repair'].map(mode=><button key={mode} aria-pressed={mode===session.mode} onClick={()=>setSession(s=>({...s,mode}))}>{mode}</button>)}
   </div>
-  <AgentPanel {...props}/>
+  <ProjectMemory key={workspace.space} workspace={workspace}/>
+  <AgentPanel key={workspace.space} {...props}/>
  </>
 }
