@@ -144,3 +144,13 @@
 .repo .projectMemory summary{cursor:pointer;color:#d8cbfa}
 .repo .projectMemory textarea{display:block;width:100%;box-sizing:border-box;margin:10px 0;min-height:62px;background:#091424;border:1px solid #465979;border-radius:8px;padding:8px;color:inherit}
 .repo .projectMemory details,.repo .projectMemory button{margin:6px 4px 4px 0}
+
+.repairReport{height:100dvh;overflow:auto;background:#091522;color:var(--light)}
+.repairReport main{display:block;max-width:960px;margin:auto;padding:40px 6vw 80px}
+.repairReport a,.repairReport summary{color:var(--gold);cursor:pointer}
+.repairReport h1{font:44px var(--serif);margin:34px 0 10px}
+.repairReport h2{font:26px var(--serif);margin:32px 0 12px}
+.repairReport pre,.repairMetrics:not(:empty){border:1px solid var(--line);background:var(--panel);padding:16px;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.7}
+.repairMetrics b,.repairReport .added{color:#8ae5ce}
+.repairReport .removed{color:#f8aba0}
+.repairReport pre{font:13px/1.7 monospace}

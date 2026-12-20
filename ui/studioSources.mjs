@@ -1,3 +1,4 @@
+import multifault from '../api/harness/multifault.py'
 import localization from '../api/harness/localization.py'
 import knowledge from '../api/harness/knowledge.py'
 import memory from '../api/routers/memory.py'
@@ -20,6 +21,7 @@ import supervisor from '../api/harness/supervisor.py'
 import tools from '../api/harness/tools.py'
 
 export const studioSources=Object.freeze({
+  'harness/multifault.py':multifault,
   'harness/localization.py':localization,
   'routers/memory.py':memory,
   'harness/knowledge.py':knowledge,

@@ -22,9 +22,23 @@ We ran Qwen4-35B-A3B-Fable-5-Q8_0 on ten small Python projects with seeded bugs.
 
 **Initial localization improved from 6/10 to 9/10.** The final run used 5,693 tokens across ten tasks, down from 6,157. Pagination still ranked a caller-side helper ahead of the faulty implementation. These are development fixtures, and the prompts changed during evaluation.
 
-### Historical bugs from three repositories
+### Repairing two independent bugs in one module
 
-We ran regression tests from real fixes against each parent revision. Both versions ranked all three faulty files first. Qwen repaired one issue with the previous build and two with the new build.
+Studio now groups failures by the Python functions called from failing tests. It sends Qwen the shared implementation once, checks all original test IDs and shows which failures cleared. Review the exact diff and any local threshold changes before applying it to a draft.
+
+| AKKI historical regression | Earlier Repair | Grouped Repair |
+| --- | ---: | ---: |
+| Tests passing | 24/26 | **26/26** |
+| Model calls | 2 | **1** |
+| Input + output tokens | 1,880 | **1,188** |
+
+The release run used **36.8% fewer tokens**. Qwen proposed the changes and Studio adjusted one new numeric threshold locally after the first candidate failed verification. The patch reached the approval gate. This was a development case with repeated trials and two specific review heuristics. All 11 trials together used 14,030 tokens.
+
+[How to use grouped Repair](docs/grouped-repair.md) · [Trial costs and outcomes](benchmarks/multifault.jsonl)
+
+### Earlier historical comparison across three repositories
+
+We ran regression tests from real fixes against each parent revision. Both versions ranked all three faulty files first. Qwen repaired one issue with the previous build and two with the flow and predicate build, before grouped Repair.
 
 | Selected suite | Tests | Failures before repair | Verified repair | Tokens before → after |
 | --- | ---: | ---: | --- | ---: |

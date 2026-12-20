@@ -132,3 +132,7 @@ python -m pip wheel --no-deps ../eval-humanize-parent -w ../eval-humanize-dist
 python benchmarks/prepare_history.py --packaging ../eval-packaging --humanize ../eval-humanize --wheel ../eval-humanize-dist/humanize-*.whl --out ../studio-history-public
 docker compose run --rm -T -e PYTHONPATH=/app -v "$PWD/../studio-history-public:/cases:ro" studio python /benchmarks/history.py /cases/packaging.json /cases/humanize.json --check
 ```
+
+## Follow-up on two independent faults in AKKI
+
+[Grouped Repair](../docs/grouped-repair.md) revisited the private AKKI case from the historical comparison. The [development log](multifault.jsonl) records every measured generation during this follow-up. The archived three-project comparison above stays frozen. A grouped run has one model call when retries are disabled, with its target selected locally. The history runner reports a null model diagnosis for this path and lists any local threshold checks separately. Compare the full patch with the application requirements before approving it, particularly if the patch changes thresholds.

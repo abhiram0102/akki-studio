@@ -36,7 +36,7 @@ def snapshot(state):
                 selected=s.get("selected",[]), verification=s.get("verification"),
                 diff=s.get("proposed_diff"),plan=s.get("plan"),answer=s.get("answer"),
                 report=s.get("report"),status=s.get("final_status"),model=s.get("model"),
-                pending=bool(state.interrupts),approval=s.get("approval_status"))
+                calls=s.get("calls", []),pending=bool(state.interrupts),approval=s.get("approval_status"))
 
 
 def config(key):
@@ -51,7 +51,8 @@ def stream(key, job=None, decision=None):
         active.add(key)
         try:
             async with AsyncSqliteSaver.from_conn_string(DB) as saver:
-                graph = build(job,saver)
+                calls = []
+                graph = build(job,saver,usage=calls)
                 cfg = config(key)
                 if decision:
                     state = await graph.aget_state(cfg)
@@ -86,6 +87,8 @@ def stream(key, job=None, decision=None):
                 elif state.values.get("memory_id") and state.values.get("approval_status")=="approved":
                     await asyncio.to_thread(knowledge.record_approval,str(key),state.values)
                 result = snapshot(state)
+                if calls:
+                    result["calls"] = calls
                 if state.interrupts:
                     yield frame("approval_required",**result)
                 else:

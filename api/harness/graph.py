@@ -31,7 +31,7 @@ def build(job, saver, usage=None):
     graph.add_edge("plan_fix","generate_patch")
     graph.add_conditional_edges("generate_patch",lambda s:"escalate" if s["stop"] else "sandbox_verify")
     graph.add_conditional_edges("sandbox_verify",after_verify)
-    graph.add_conditional_edges("diagnose_failure",lambda s:"localize_fault" if s["new_symbols"] else "generate_patch")
+    graph.add_conditional_edges("diagnose_failure",lambda s:"pack_context" if s.get("groups") else "localize_fault" if s["new_symbols"] else "generate_patch")
     graph.add_conditional_edges("human_approval",lambda s:"commit_patch" if s["approval_status"]=="approved" else "escalate")
     for name in ("commit_patch","escalate","generate_answer","finalize_eval"):
         graph.add_edge(name,END)

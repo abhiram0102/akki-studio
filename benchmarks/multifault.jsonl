@@ -1,0 +1,11 @@
+{"run":1,"stage":"development","prompt_tokens":931,"completion_tokens":497,"total_tokens":1428,"outcome":"invalid exact edit"}
+{"run":2,"stage":"development","prompt_tokens":918,"completion_tokens":346,"total_tokens":1264,"outcome":"invalid function patch"}
+{"run":3,"stage":"development","prompt_tokens":918,"completion_tokens":433,"total_tokens":1351,"outcome":"unexpected definition"}
+{"run":4,"stage":"development","prompt_tokens":923,"completion_tokens":346,"total_tokens":1269,"outcome":"unchanged source"}
+{"run":5,"stage":"development","prompt_tokens":1044,"completion_tokens":663,"total_tokens":1707,"outcome":"unexpected helper"}
+{"run":6,"stage":"development","prompt_tokens":1072,"completion_tokens":100,"total_tokens":1172,"outcome":"two failures"}
+{"run":7,"stage":"development","prompt_tokens":988,"completion_tokens":137,"total_tokens":1125,"outcome":"two failures including a regression"}
+{"run":8,"stage":"development","prompt_tokens":1009,"completion_tokens":143,"total_tokens":1152,"outcome":"one failure"}
+{"run":9,"stage":"development","prompt_tokens":1018,"completion_tokens":170,"total_tokens":1188,"outcome":"three regressions"}
+{"run":10,"stage":"development","prompt_tokens":1018,"completion_tokens":168,"total_tokens":1186,"outcome":"26 passed"}
+{"run":11,"stage":"release","prompt_tokens":1018,"completion_tokens":170,"total_tokens":1188,"outcome":"26 passed after one local threshold check"}

@@ -100,6 +100,7 @@ export default function RepairPanel({workspace,files,graph,index,symbol,traceCon
   </label>}
   {view&&<>
    <strong>{view.pending?'Awaiting approval':view.status} · {view.model}</strong>
+   <RepairMetrics view={view}/>
    {view.selected?.length>0&&<pre>{view.selected.join('\n')}</pre>}
    {view.answer&&<pre>{view.answer}</pre>}
    {view.plan&&<pre>{view.plan}</pre>}
@@ -112,9 +113,44 @@ export default function RepairPanel({workspace,files,graph,index,symbol,traceCon
    <button className="primary" disabled={initial.current!==files} onClick={()=>launch(true)}>Approve and apply to draft</button>
    <button onClick={()=>launch(false)}>Reject</button>
   </>}
+  {run&&!busy&&<a href={`?repair=${run}`} target="_blank" rel="noreferrer">View local repair report</a>}
   {run&&!busy&&<button onClick={async()=>{
    try{await api('assistant/'+run,'DELETE');sessionStorage.removeItem('studio.lastRepair');sessionStorage.removeItem('studio.repairRoot.'+run);show(null);replay([]);setRun(null);record([])}
    catch(e){fail(e.message)}
   }}>Delete local checkpoints</button>}
  </div>
+}
+function RepairMetrics({view}){
+ const v=view.verification,d=v?.baseline_diff,calls=view.calls||[]
+ const measured=calls.length>0&&calls.every(c=>Number.isInteger(c.prompt_tokens)&&Number.isInteger(c.completion_tokens))
+ const tokens=measured?calls.reduce((sum,c)=>sum+c.prompt_tokens+c.completion_tokens,0):null
+ return <section className="repairMetrics">
+  {v&&<p><b>{v.passed?'Verified':'Verification failed'}</b> · {v.tests_run} tests · {d?.failed_before} → {v.tests_failed} failures</p>}
+  {calls.length>0&&<p>{calls.length} model {calls.length===1?'call':'calls'} · {measured?tokens.toLocaleString()+' tokens':'usage unavailable'}</p>}
+  {d?.resolved?.map(id=><div key={id}>Passed · {id}</div>)}
+  {d?.unresolved?.map(id=><div key={id}>Failed · {id}</div>)}
+  {d?.threshold_trials?.length>0&&<p>{d.threshold_trials.length} local threshold {d.threshold_trials.length===1?'check':'checks'}</p>}
+ </section>
+}
+
+export function RepairReport({id}){
+ const [view,setView]=useState(null),[error,setError]=useState('')
+ useEffect(()=>{
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)){
+   setError('Invalid run identifier.');return
+  }
+  api('assistant/'+id+'/history','GET').then(rows=>setView(rows.at(-1))).catch(e=>setError(e.message))
+ },[id])
+ return <div className="repairReport"><main>
+  <a href="./">← Studio</a>
+  <h1>Repair report</h1>
+  {error?<p role="alert">{error}</p>:!view?<p>Loading checkpoints…</p>:<>
+   <p>{view.model} · {view.pending?'Awaiting approval in the original workspace':view.status}</p>
+   <RepairMetrics view={view}/>
+   {view.plan&&<><h2>Repair plan</h2><pre>{view.plan}</pre></>}
+   {view.diff&&<><h2>Proposed changes</h2><pre>{view.diff.split('\n').map((line,i)=><span key={i} className={line.startsWith('+')?'added':line.startsWith('-')?'removed':''}>{line+'\n'}</span>)}</pre></>}
+   {view.verification&&<details><summary>Worker output</summary><pre>{view.verification.stderr_tail}</pre></details>}
+   {view.report?.reason&&<p>{view.report.reason}</p>}
+  </>}
+ </main></div>
 }

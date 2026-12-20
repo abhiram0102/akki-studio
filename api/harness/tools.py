@@ -27,12 +27,16 @@ def apply_patch(files, selected, patch: Patch):
         if source.count(edit.before) != 1:
             raise ValueError("Expected one exact match in " + path)
         changes[path] = source.replace(edit.before, edit.after, 1)
+    return changes, combined_diff(files, changes)
+
+
+def combined_diff(files, changes):
     lines = (line for p in sorted(changes) for line in unified_diff(
         files[p].splitlines(True), changes[p].splitlines(True), "a/"+p, "b/"+p))
     diff = "".join(line if line.endswith("\n") else line+"\n\\ No newline at end of file\n" for line in lines)
     if not diff or len(diff) > 64000:
         raise ValueError("Empty or oversized diff")
-    return changes, diff
+    return diff
 
 
 def get_subgraph(job, seeds, hops, budget):

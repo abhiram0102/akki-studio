@@ -96,6 +96,10 @@ class HarnessState(TypedDict, total=False):
     hops: int
     evidence: dict
     baseline: dict
+    calls: list[dict]
+    groups: list[dict]
+    retained: dict[str, str]
+    retained_cases: dict[str, str]
     suspects: list[str]
     diagnosis: str
     packed: str
