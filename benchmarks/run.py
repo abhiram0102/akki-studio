@@ -13,7 +13,7 @@ from harness.state import Job
 from harness.tools import run_trace_sandboxed
 
 ROOT=Path(__file__).parent/"repair"
-ARMS=("lexical","graph_trace")
+ARMS=("lexical","compact_trace")
 
 
 def imports(files):
@@ -30,7 +30,7 @@ def imports(files):
 def load(task,arm):
     root=ROOT/task["name"]
     files={p.name:p.read_text(encoding="utf8") for p in sorted(root.glob("*.py"))}
-    graph=arm=="graph_trace"
+    graph=arm=="compact_trace"
     return Job(repo_id="repair",mode="eval",files=files,focus="test_case.py",
                task_prompt=task["task"],max_retries=0,token_budget=6000,
                links=imports(files) if graph else [],
@@ -73,15 +73,15 @@ async def trial(task,arm):
     measured=[v[k] for v in calls for k in ("prompt_tokens","completion_tokens")]
     total=sum(measured) if all(type(n) is int and n>=0 for n in measured) else None
     return dict(task=task["name"],arm=arm,top=state["suspects"][0],
-                target=task["target"],selected=state["selected"],calls=calls,tokens=total,
+                diagnosis=state.get("diagnosis"),target=task["target"],selected=state["selected"],calls=calls,tokens=total,
                 events=len(state["baseline"]["frames"]),passed=passed,visible=visible,
                 reason="pass" if passed else "holdout" if visible else state.get("stop") or "visible tests",
                 patch_sha256=hashlib.sha256(state["proposed_diff"].encode()).hexdigest()
                     if state.get("proposed_diff") else None)
 
 
-def summary(rows,tasks):
-    expected={(t["name"],a) for t in tasks for a in ARMS}
+def summary(rows,tasks,arms=ARMS):
+    expected={(t["name"],a) for t in tasks for a in arms}
     if len(rows)!=len(expected) or {(r["task"],r["arm"]) for r in rows}!=expected:
         raise ValueError("Incomplete or duplicate pairs")
     targets={t["name"]:t["target"] for t in tasks}
@@ -92,11 +92,12 @@ def summary(rows,tasks):
         total=sum(counts) if all(type(n) is int and n>=0 for n in counts) else None
         if row["tokens"]!=total:
             raise ValueError("Token count differs from provider usage")
-    for arm in ARMS:
+    for arm in arms:
         rs=[r for r in rows if r["arm"]==arm]
         values=[r["tokens"] for r in rs]
         print(arm,len(rs),"pass",sum(r["passed"] for r in rs),
               "top1",sum(r["top"]==r["target"] for r in rs),
+              "diagnosis",sum(r.get("diagnosis")==r["target"] for r in rs) if arm=="compact_trace" else "-",
               "median",median(values) if None not in values else "unknown",file=sys.stderr)
 
 
@@ -104,10 +105,13 @@ async def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--check",action="store_true")
     parser.add_argument("--report",type=Path)
+    parser.add_argument("--compact-only",action="store_true")
     args=parser.parse_args()
+    arms=ARMS[1:] if args.compact_only else ARMS
     tasks=json.loads((ROOT/"tasks.json").read_text())
     if args.report:
-        summary([json.loads(line) for line in args.report.read_text(encoding="utf-8-sig").splitlines()],tasks)
+        rows=[json.loads(line) for line in args.report.read_text(encoding="utf-8-sig").splitlines()]
+        summary(rows,tasks,("lexical","graph_trace") if any(r["arm"]=="graph_trace" for r in rows) else arms)
         return
     for task in tasks:
         await preflight(task)
@@ -115,11 +119,11 @@ async def main():
         return
     rows=[]
     for i,task in enumerate(tasks):
-        for arm in (ARMS if i%2==0 else ARMS[::-1]):
+        for arm in (arms if i%2==0 else arms[::-1]):
             row=await trial(task,arm)
             print(json.dumps(row,sort_keys=True),flush=True)
             rows.append(row)
-    summary(rows,tasks)
+    summary(rows,tasks,arms)
 
 
 if __name__=="__main__":

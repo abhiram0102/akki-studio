@@ -27,7 +27,7 @@ async def validate():
     for task in tasks:
         await preflight(task)
         path=task["target"]
-        job=load(task,"graph_trace")
+        job=load(task,"compact_trace")
         assert "test_extra.py" not in job.files
         before,after=FIXES[task["name"]]
         assert before in job.files[path]

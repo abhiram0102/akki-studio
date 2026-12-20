@@ -96,6 +96,7 @@ class HarnessState(TypedDict, total=False):
     evidence: dict
     baseline: dict
     suspects: list[str]
+    diagnosis: str
     packed: str
     selected: list[str]
     plan: str

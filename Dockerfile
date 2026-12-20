@@ -13,7 +13,7 @@ COPY api/*.py ./
 COPY api/harness harness
 COPY api/routers routers
 COPY benchmarks/repair /benchmarks/repair
-COPY benchmarks/run.py benchmarks/validate.py benchmarks/qwen.jsonl /benchmarks/
+COPY benchmarks/run.py benchmarks/validate.py benchmarks/calibrate.py benchmarks/qwen.jsonl benchmarks/compact.jsonl /benchmarks/
 RUN mkdir /data && chown 65534:65534 /data
 ENV HARNESS_DB=/data/harness.db
 COPY --from=build /src/dist public
