@@ -1,10 +1,4 @@
-import source0 from '../api/routers/provider.py'
-import source1 from '../api/routers/assistant.py'
-import source2 from '../api/reference.py'
-import source3 from '../api/harness/state.py'
-import source4 from '../api/harness/nodes.py'
-import source5 from '../api/harness/tools.py'
-import source6 from '../api/harness/graph.py'
+import {studioSources} from './studioSources.mjs'
 import {scan,include,readGraph,persist,parseGraph,graphPath} from './localFolder.mjs'
 import {persistentMemory} from './team.mjs'
 import {javascript} from '@codemirror/lang-javascript'
@@ -15,9 +9,6 @@ import {HighlightStyle,syntaxHighlighting} from '@codemirror/language'
 import {tags} from '@lezer/highlight'
 import Welcome,{Signature} from './Welcome.jsx'
 import {Maximize2,Minimize2,Undo2,Download,Save,Network,Activity,Boxes,Files,Workflow,Package,Terminal,Play,FlaskConical,Plus,Upload,ChevronDown,ChevronUp,FileCode2} from 'lucide-react'
-import mainSource from '../api/main.py'
-import runtimeSource from '../api/python_studio.py'
-import traceSource from '../api/request_trace.py'
 import {Requests,useShelf} from './Session.jsx'
 import TraceView from './TraceView.jsx'
 import SourceFlow from './SourceFlow.jsx'
@@ -115,7 +106,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  function enter(){start(true);showHome(false);widen(false);fold(true);talk(false);isolate(false);report('');window.scrollTo(0,0)}
  function launch(explore){
   if(dirty&&!window.confirm('Replace your current unsaved draft?'))return
-  const next=explore?{'main.py':mainSource,'python_studio.py':runtimeSource,'request_trace.py':traceSource,'routers/provider.py':source0,'routers/assistant.py':source1,'reference.py':source2,'harness/state.py':source3,'harness/nodes.py':source4,'harness/tools.py':source5,'harness/graph.py':source6}:{'main.py':''}
+  const next=explore?{...studioSources}:{'main.py':''}
   linkFolder(null);commit(next,'main.py');setSession({mode:'Ask'});title(explore?'Studio API':'Untitled');enter();queryReset()
   setFlow(false);level(!explore);expand(new Set());toggle(new Set());bind({});arrange({});stash(null);queue([]);basePath('');edit('{}');mark(false);print(explore?'Select a connection to inspect its source.':'Ready to run main.py')
  }

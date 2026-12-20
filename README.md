@@ -4,7 +4,7 @@
 
 **Explore a codebase visually, then step through what actually ran.** Open a local folder or ZIP, follow calls into source, and replay Python functions with their inputs and return values. You can edit and test a draft without changing the original checkout.
 
-[**Run locally**](#run-locally) · [**Try two hands-on exercises**](#try-studio-on-itself) · [**Choose a workflow**](#developer-workflows) · [**Configure Ask AI**](#ask-ai) · [**Technical guide**](REPOSITORY.md)
+[**Run locally**](#run-locally) · [**Try two hands-on exercises**](#try-studio-on-itself) · [**Choose a workflow**](#developer-workflows) · [**Configure Ask AI**](#ask-ai) · [**Architecture and data flow**](docs/architecture.md) · [**Technical guide**](REPOSITORY.md)
 
 > **What works today** · Python supports source exploration, execution, replay and pytest. JavaScript and TypeScript support static exploration. Other text files open in the editor. No model or Studio account is required for local exploration and execution.
 
@@ -34,7 +34,7 @@ Use the README from the same revision as your checkout. The walkthrough below de
 
 ### 1. Find where a request goes
 
-Choose **Explore Studio’s source** on the home page. It opens three real API files bundled with Studio. The diagram above shows their imports.
+Choose **Explore Studio’s source** on the home page. It opens a bundled selection of real API files, including the LangGraph supervisor and specialists. The banner shows two imports from the entry point. See the [full architecture](docs/architecture.md) for the agent and worker paths.
 
 1. In **Map**, select the connection from `main.py` to `python_studio.py`. Inspect the source evidence for the import.
 2. Open `main.py` and find `install_python(app, local_client)`. Follow the definition into `python_studio.py`.

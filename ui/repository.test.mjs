@@ -77,3 +77,16 @@ test('bare yield is legal, malformed syntax still produces a warning',()=>{
  for(const tail of ['\n','\r\n',' # pause\n'])assert.equal(analyze('gen.py','def gen():\n    yield'+tail).warning,undefined)
  assert.ok(analyze('bad.py','def gen():\n    yield (\n').warning)
 })
+
+test('Explore Studio connects the API entry point to the active Python graphs',async()=>{
+ const {build}=await import('esbuild')
+ const bundle=await build({entryPoints:['ui/studioSources.mjs'],bundle:true,write:false,format:'esm',loader:{'.py':'text'}})
+ const {studioSources:files}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+ const index=Object.fromEntries(Object.entries(files).map(([p,v])=>[p,dependencies(analyze(p,v),files)]))
+ const edges=connections(files,index)
+ for(const [from,to] of [
+  ['main.py','routers/team.py'],['main.py','routers/assistant.py'],['main.py','routers/benchmark.py'],
+  ['routers/team.py','harness/supervisor.py'],['harness/supervisor.py','harness/agents.py'],
+  ['harness/agents.py','routers/provider.py'],['routers/assistant.py','harness/graph.py']
+ ])assert.ok(edges.some(e=>e.from===from&&e.to===to),from+' → '+to)
+})
