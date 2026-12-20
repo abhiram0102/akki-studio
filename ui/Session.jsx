@@ -24,7 +24,7 @@ export function useShelf(){
  return {saved,notice,save,read,say}
 }
 
-export function Requests({close,index:files,visit}){
+export function Requests({close,index:files,visit,inspect}){
  const [rows,update]=useState([]),[index,choose]=useState(0),[running,set]=useState(false)
  const [nodes,move]=useState([])
  const row=rows[index]
@@ -48,7 +48,7 @@ export function Requests({close,index:files,visit}){
   move(labels.map(([label,info],i)=>({id:String(i),position:{x:45,y:i*100},data:{label:<div title={label+' · '+info}><strong>{label}</strong><small>{info}</small></div>},style:{width:330}})))
  },[row])
  return <div className="shade"><div className="requestPanel">
- <nav><b>App requests</b><button className="primary" onClick={()=>set(!running)}>{running?'Stop capture':'Start capture'}</button>
+ <nav><b>App requests</b>{row&&inspect&&<button onClick={()=>inspect(row)}>Inspect in Repair</button>}<button className="primary" onClick={()=>set(!running)}>{running?'Stop capture':'Start capture'}</button>
  <a href="/" target="_blank" rel="noreferrer">Open app ↗</a><button onClick={close}>Close</button></nav>
  <p>Capture same-origin API timing and opt-in server types for ten minutes. Use the app in another tab. Bodies, query strings and credentials are excluded.</p>
  <section><article className="requestList">{rows.map((r,i)=><button key={r.id} className={index===i?'tab':''} onClick={()=>choose(i)}>{r.status} · {r.method} {r.route||'Unmatched'}</button>)}</article>

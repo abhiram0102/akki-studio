@@ -1,3 +1,4 @@
+import RepairPanel from './RepairPanel.jsx'
 import AgentArtifacts from './AgentArtifacts.jsx'
 import {remember,manuals} from './artifacts.mjs'
 import React,{useEffect,useRef,useState} from 'react'
@@ -50,7 +51,11 @@ function ExportHistory({files,run}){
  </details>
 }
 
-export function AgentPanel({workspace,files,focus}){
+export function AgentPanel(props){
+ return props.workspace.session.mode==='Repair'?<RepairPanel {...props}/>:<DevelopmentPanel {...props}/>
+}
+
+function DevelopmentPanel({workspace,files,focus}){
  const {session,setSession,applyBatch}=workspace
  const {mode,run,goal=''}=session
  const [busy,wait]=useState(false),[error,fail]=useState('')

@@ -139,6 +139,17 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 
 **Try a measurable goal.** Ask for a CLI that totals expense CSVs by category using Decimal, rounds final totals half up, rejects non-finite values and prints sorted output. Require tests and try additional inputs yourself.
 
+### Repair an existing project
+
+Open **Ask AI → Repair** in the editor or execution graph. Choose **Explain flow** for a read-only answer, **Repair with approval** for changes, or **Evaluate** for an unattended sandbox run. To include an observed request, select it in **App requests → Inspect in Repair**. To replay Python functions, launch Repair from the execution graph with the desired branches and input selected.
+
+1. Use a trusted project with a failing test or trace and a runnable pytest or Node test suite. The worker receives eligible text files. Binary fixtures and installed dependencies are excluded.
+2. Review the live steps and the verification delta. Python LangGraph checks the baseline, retrieves connected files, asks the model for scoped edits and runs the modified copy in the existing isolated Docker worker. It allows up to three retries. Repeated diffs or failure signatures stop the run.
+3. **Approve and apply to draft** releases the checked edits to the editor. Use **Save to folder** to write them. Rejection and evaluation leave the draft untouched. The harness does not commit to Git.
+4. **Replay latest checkpoints** shows immutable snapshots from the latest run in this tab. Use **Delete local checkpoints** before leaving to discard the run. The SQLite volume persists across restarts and can contain source excerpts, changed file contents, prompts, diagnostics and diffs. The model sees selected excerpts and diagnostics. Avoid confidential input.
+
+The Python API uses POST `/api/protected/assistant/stream` and POST `/api/protected/assistant/{run_id}/resume` with a checkpoint ID and Boolean approval. GET `/api/protected/assistant/{run_id}/history` returns snapshots. DELETE `/api/protected/assistant/{run_id}` discards a run. Use the same-origin Studio client header. Run one local API process. The source budget is a conservative UTF-8 byte bound, separate from provider token usage. Existing Ask, Plan and Build sessions still use their browser workflows.
+
 **Deep** uses graph neighbors, declared dependencies and excerpts from the original brief. Plan and Build accept up to 160,000 characters at the start of a run. Long briefs are summarized in sections and the original text remains in the checkpoint. Summaries may omit details. Inspect **Project goal**, **Prompt usage by call** and the acceptance checks before approving changes. Deep builds check the proposed contract for inconsistencies before writing new projects. If a revised contract remains disputed, Studio shows the concern and disables automatic deployment. Deep builds run a separate source review after tests. A finding must quote the current code and give a counterexample. Review can trigger repairs and more tests. **Compact** skips this review and extra source retrieval.
 
 The default per-request ceiling is 23,500 characters. Set `MODEL_PROMPT_CHARS` in Compose up to 262,144 only after confirming the endpoint accepts the payload with room for output. The OpenAI-compatible adapter requests `MODEL_OUTPUT_TOKENS` (default 8,192). Paired Studio endpoints control their own output length. Character counts are separate from actual provider token counts.

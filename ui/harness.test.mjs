@@ -143,7 +143,7 @@ test('separate a genuine exception site from an assertion failure',()=>{
 
 import {repairContext} from './blueprint.mjs'
 test('a repair request retrieves matching source neighborhoods instead of resending a large file',()=>{
- const code=sources['main.py'].repeat(4)
+ const code=readFileSync('api/routers/provider.py','utf8').repeat(4)
  const packet=repairContext(code,'assistant MODEL_PROTOCOL')
  assert.ok(packet.includes('MODEL_PROTOCOL'))
  assert.ok(packet.length<=3200)
@@ -170,15 +170,15 @@ test('load all Markdown profiles, select relevant handoffs, preserve tool bounda
  for(const [name,body] of Object.entries(manuals))assert.ok(customize(name,body)[name])
  assert.throws(()=>customize('database','bad structure'))
  const run=assignment(startRun('Build','Maintain persistence with SQLite'),'database','Check writes')
- const files={'api/main.py':sources['main.py']}
- const r=remember({...run,target:'api/main.py',staged:files},{actor:'backend',tool:'write',path:'api/main.py',result:'SQLite persistence'})
+ const files={'api/routers/provider.py':readFileSync('api/routers/provider.py','utf8')}
+ const r=remember({...run,target:'api/routers/provider.py',staged:files},{actor:'backend',tool:'write',path:'api/routers/provider.py',result:'SQLite persistence'})
  const packet=selectContext(r)
  assert.deepEqual(packet.refs,[1])
  assert.ok(packet.context.includes('transaction'))
  assert.ok(!packet.context.includes('MODEL_HEADERS_FILE'))
  const docs=documents(r)
  assert.ok(docs['REVIEW.md'].includes('SQLite persistence'))
- assert.ok(docs['changes/api/main.py.md'].includes('MODEL_HEADERS_FILE'))
+ assert.ok(docs['changes/api/routers/provider.py.md'].includes('MODEL_HEADERS_FILE'))
  assert.ok(docs['agents/database.md'].includes('Check writes'))
  assert.ok(!docs['agents/database.md'].includes('MODEL_HEADERS_FILE'))
 })
@@ -227,7 +227,8 @@ test('context includes connected source, preserves budget and excludes unrelated
  assert.ok(revised.content.includes('updated content'))
 })
 test('source review rejects invented source, paths and unspecified checks',()=>{
- const d={path:'main.py',quote:'class Question(BaseModel):',failure:'invalid request',fix:'validate goal'}
+ const sources={'routers/provider.py':readFileSync('api/routers/provider.py','utf8')}
+ const d={path:'routers/provider.py',quote:'class Question(BaseModel):',failure:'invalid request',fix:'validate goal'}
  const raw=change=>JSON.stringify({checked:'question validation',defects:[{...d,...change}]})
  assert.equal(inspectVerdict(raw({}),sources).defects.length,1)
  assert.throws(()=>inspectVerdict(raw({quote:'class Nonexistent:'}),sources))
@@ -249,4 +250,20 @@ test('repair comparisons ignore worker paths and time while keeping assertion di
  assert.equal(failureKey(first),failureKey(again))
  assert.equal(failureKey('<--- Last few GCs --->\n[18:0x865]'),failureKey('FATAL ERROR: JS heap out of memory'))
  assert.notEqual(failureKey(first),failureKey(again.replace('11','12')))
+})
+
+import {project,fingerprint} from './harnessStream.mjs'
+import {analyze,dependencies} from './repository.mjs'
+test('repair graph uses relative paths, omits protected files and binds approval to source',async()=>{
+ const files=Object.fromEntries(Object.entries(sources).map(([p,v])=>['api/'+p,v]))
+ files['api/.env']='MODEL_KEY=secret'
+ const index=Object.fromEntries(Object.entries(files).map(([p,v])=>[p,dependencies(analyze(p,v),files)]))
+ const graph=projectIndex(sources).graph
+ const build=project(files,index,{edges:[]},{path:'api/main.py',id:'api/main.py'},null)
+ assert.equal(build.files['api/.env'],undefined)
+ assert.ok(build.links.some(([a,b])=>a==='api/main.py'&&b==='api/python_studio.py'))
+ const id=await fingerprint(files,'api/')
+ assert.notEqual(id,await fingerprint({...files,'api/main.py':'changed'},'api/'))
+ assert.equal(id,await fingerprint({...files,'api/.env':'updated'},'api/'))
+ assert.ok(graph.nodes.size>0)
 })

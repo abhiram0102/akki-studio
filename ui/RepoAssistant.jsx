@@ -17,7 +17,7 @@ export function RepoAssistant({workspace,files,index,path,fn,close,apply}){
     <option value="">File · {file.qual}</option>
     {available.map(n=><option key={n.id} value={n.qual}>{n.qual} · L{n.line}</option>)}
    </select></label>
-   <Assistant workspace={workspace} key={symbol?.id||path} symbol={symbol||file} files={files} graph={graph} fileMode={!symbol} apply={apply}/>
+   <Assistant index={index} workspace={workspace} key={symbol?.id||path} symbol={symbol||file} files={files} graph={graph} fileMode={!symbol} apply={apply}/>
   </>:<p>Choose a source file to ask about its code.</p>}
   </div>
  </article>

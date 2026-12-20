@@ -21,9 +21,9 @@ export default function Assistant(props){
  },[])
  return <>
   <div className="modeSwitch" role="group" aria-label="Assistant mode">
-   {['Ask','Plan','Build'].map(mode=><button key={mode} aria-pressed={mode===session.mode} onClick={()=>setSession(s=>({...s,mode}))}>{mode}</button>)}
+   {['Ask','Plan','Build','Repair'].map(mode=><button key={mode} aria-pressed={mode===session.mode} onClick={()=>setSession(s=>({...s,mode}))}>{mode}</button>)}
   </div>
-  {session.mode==='Ask'?<Question {...props}/>:session.run&&session.run.mode!==session.mode?
+  {session.mode==='Repair'?<AgentPanel {...props} focus={symbol.id}/>:session.mode==='Ask'?<Question {...props}/>:session.run&&session.run.mode!==session.mode?
     <div className="agentBody"><p>A {session.run.mode} checkpoint is open. Return to it to continue or reset.</p>
     <button onClick={()=>setSession({...session,mode:session.run.mode})}>Return to {session.run.mode}</button></div>:
     <AgentPanel key={session.mode} workspace={workspace} files={files} focus={symbol.id}/>}

@@ -182,7 +182,7 @@ export default function TraceView({linked,workspace,applyEdit,restored,saveGraph
  <footer>{custom?'Drag ports to connect. Click a wire to remove it. Branches share the input. Joins receive arguments in wire order.':'Dashed paths are possible calls. Solid paths were observed. Use Neighbors to expand a function.'}</footer></article>
  <article className="inspectPanel"><nav>{['Values','Source','Log','AI'].map(k=><button key={k} className={tab===k?'tab':''} onClick={()=>{if(k==='AI')play(false);panel(k)}}>{k==='AI'?<><Sparkles/>Ask AI</>:k}</button>)}</nav>
  <div className={'inspector'+(tab==='AI'?' askInspector':'')}>
- {tab==='AI'&&symbol?<Assistant workspace={workspace} key={symbol.id} symbol={symbol} graph={graph} files={files} custom={custom} wires={wires} shown={shown} apply={applyEdit}/>:tab==='Log'?<pre>{result?.log||'No output yet.'}</pre>:<>
+ {tab==='AI'&&symbol?<Assistant index={index} traceConfig={{base,selected,wires,custom,input,parallel}} workspace={workspace} key={symbol.id} symbol={symbol} graph={graph} files={files} custom={custom} wires={wires} shown={shown} apply={applyEdit}/>:tab==='Log'?<pre>{result?.log||'No output yet.'}</pre>:<>
  <div className="inspectName"><Braces/><b>{symbol?.qual||shown?.name}</b></div>
  <p>{symbol?.path||shown?.path} · L{symbol?.line||shown?.line}</p>
  {symbol&&<nav><button disabled={busy} onClick={()=>toggle(detail)}>{selected.has(detail)?'Deselect':'Select'}</button>

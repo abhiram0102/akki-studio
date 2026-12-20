@@ -1,6 +1,7 @@
 services:
   studio:
     build: .
+    volumes: ["harness:/data"]
     ports: ["127.0.0.1:8787:8000"]
     networks: [default, sandbox]
     environment:
@@ -30,3 +31,5 @@ services:
 networks:
   sandbox:
     internal: true
+volumes:
+  harness:

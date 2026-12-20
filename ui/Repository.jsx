@@ -1,3 +1,10 @@
+import source0 from '../api/routers/provider.py'
+import source1 from '../api/routers/assistant.py'
+import source2 from '../api/reference.py'
+import source3 from '../api/harness/state.py'
+import source4 from '../api/harness/nodes.py'
+import source5 from '../api/harness/tools.py'
+import source6 from '../api/harness/graph.py'
 import {scan,include,readGraph,persist,parseGraph,graphPath} from './localFolder.mjs'
 import {persistentMemory} from './team.mjs'
 import {javascript} from '@codemirror/lang-javascript'
@@ -108,7 +115,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  function enter(){start(true);showHome(false);widen(false);fold(true);talk(false);isolate(false);report('');window.scrollTo(0,0)}
  function launch(explore){
   if(dirty&&!window.confirm('Replace your current unsaved draft?'))return
-  const next=explore?{'main.py':mainSource,'python_studio.py':runtimeSource,'request_trace.py':traceSource}:{'main.py':''}
+  const next=explore?{'main.py':mainSource,'python_studio.py':runtimeSource,'request_trace.py':traceSource,'routers/provider.py':source0,'routers/assistant.py':source1,'reference.py':source2,'harness/state.py':source3,'harness/nodes.py':source4,'harness/tools.py':source5,'harness/graph.py':source6}:{'main.py':''}
   linkFolder(null);commit(next,'main.py');setSession({mode:'Ask'});title(explore?'Studio API':'Untitled');enter();queryReset()
   setFlow(false);level(!explore);expand(new Set());toggle(new Set());bind({});arrange({});stash(null);queue([]);basePath('');edit('{}');mark(false);print(explore?'Select a connection to inspect its source.':'Ready to run main.py')
  }
@@ -407,7 +414,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  }
  const compatible=Object.keys(files).length<=48&&Object.keys(files).every(k=>/^[a-zA-Z_]\w{0,60}\.(py|json|txt|csv|md|yaml|yml|xml|tsv|sql|toml|jsonl)$/.test(k)&&typeof files[k]==='string')&&Object.values(files).join('').length<=150000
  return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
- {requests&&<Requests index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
+ {requests&&<Requests inspect={row=>{setSession(s=>({...s,mode:'Repair',repairCapture:row}));capture(false);trace(false);talk(true);widen(false);isolate(false)}} index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
  {tracing&&<TraceView linked={!!folderLink} workspace={workspace} applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
  {home&&<Welcome openFolder={pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
  <header className="workspaceHead">

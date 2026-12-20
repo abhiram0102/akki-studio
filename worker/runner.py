@@ -193,8 +193,8 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
                 except (ValueError, OSError):
                     pass
             if mode=='node-suite' and (not tests or not tests.get('cases') or tests.get('excluded') or any(x!='passed' for x in tests['cases'].values())):
-                return dict(tests=tests,ok=False,ms=round((time.monotonic()-start)*1000),log=log+'\nNode suite incomplete or failed',mode=mode)
-            return dict(tests=tests,ok=proc.returncode==0 and not timeout,ms=round((time.monotonic()-start)*1000),
+                return dict(tests=tests,exit_code=proc.returncode,ok=False,ms=round((time.monotonic()-start)*1000),log=log+'\nNode suite incomplete or failed',mode=mode)
+            return dict(tests=tests,exit_code=proc.returncode,ok=proc.returncode==0 and not timeout,ms=round((time.monotonic()-start)*1000),
                         log='Timed out after 24 s' if timeout else log,mode=mode)
 
 
