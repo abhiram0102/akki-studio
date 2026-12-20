@@ -13,7 +13,7 @@ docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/run.py --com
 docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/validate.py
 ```
 
-For a fresh run, [configure the model](../README.md#ask-ai) and recreate Studio with the new settings. The current paired run compares lexical and compact retrieval. It makes 40 model calls and sends fixture code and execution evidence to the configured provider. Use a provider that returns prompt and completion usage for both calls. Missing usage yields an unknown median. Use a UTF-8 shell for redirection.
+For a fresh run, [configure the model](../README.md#ask-ai) and recreate Studio with the new settings. The current paired run compares lexical retrieval and compact retrieval with differential execution. It makes 40 model calls and sends fixture code and execution evidence to the configured provider. Use a provider that returns prompt and completion usage for both calls. Missing usage yields an unknown median. Use a UTF-8 shell for redirection.
 
 ```sh
 docker compose up -d --build
@@ -22,7 +22,7 @@ docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/run.py > run
 
 Progress and scores go to stderr. Keep the new JSONL separate from the recorded run. The checked-in run used Qwen4-35B-A3B-Fable-5-Q8_0 served from Jupyter. Model sampling and serving configurations can change results.
 
-To repeat only the 20-call compact follow-up, append `--compact-only` to the runner before redirection. The original paired run used revision `d6351f3`.
+To run only the current 20-call differential follow-up, append `--compact-only` to the runner before redirection. The original compact-only comparison used revision `e43e0ca`. The original paired run used revision `d6351f3`.
 
 ## What the model sees
 
@@ -58,6 +58,42 @@ Divide each document score by the highest score (or 1 if all are zero), then add
 docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/calibrate.py
 ```
 
-Inspired by the staged localization and repair in [Agentless](https://arxiv.org/abs/2407.01489), the [planner](../api/harness/nodes.py) receives ordered distinct calls, assertion evidence, the issue and a source neighborhood. Its first line must name a selected implementation. The runner scores this diagnosis independently of the initial retrieval and patch. When the named file fits in full, the patch prompt reuses only that source, the issue and plan. An invalid diagnosis retains the wider source packet. Retries, HTTP captures and untraced jobs retain the broader prompt.
+Inspired by the staged localization and repair in [Agentless](https://arxiv.org/abs/2407.01489), the [planner](../api/harness/nodes.py) receives ordered distinct calls, assertion evidence, the issue and a source neighborhood. Its first line must name a selected implementation. The runner scores this diagnosis independently of the initial retrieval and patch. When the named file fits in full, the patch prompt reuses only that source, the issue and plan. An invalid diagnosis retains the wider source packet. Retries, HTTP captures and jobs lacking both replay and differential evidence retain the broader prompt.
 
 Across the ten compact trials Qwen used 5,438 prompt and 775 completion tokens. Five diagnoses corrected the first retrieval choice. Prompt changes, ranking and context compression were tested together. The same fixtures were already known during development, so these are exploratory results.
+
+## Differential execution
+
+For a Python test focus without HTTP capture, the worker instruments the baseline pytest call phase on the test thread. It records distinct line hits per case. A negative line number records equal primitive numeric locals at a simple name-to-name comparison line. This is a boundary hint. It cannot establish that a short-circuited comparison ran. The worker never serializes the operands into coverage. Skips and setup failures contribute to neither group. Verification runs without instrumentation.
+
+For each observation, let $f$ and $p$ count failing and passing tests that reached it, and $F$ count all failing tests. We use the [Ochiai coefficient from spectrum-based fault localization](https://haftomdesbele.wordpress.com/wp-content/uploads/2020/03/abreu-zoeteweij-gemund-2009-spectrum-based-multiple-fault-localization.pdf), $f/\sqrt{F(f+p)}$. Each file receives its maximum score. Ties keep the previous retrieval order for traced jobs. For large files, Repair starts with the definition containing the highest-scoring line and includes nearby definitions and up to two failing tests.
+
+Only the peaks survive in the baseline checkpoint. Missing coverage, no passing or failing group, or worker collection limits disable the differential. The limits are 12,000 distinct hits across cases, 500,000 project line events and a 200,000-byte serialized spectrum budget. Pass `differential: false` in a Repair job to disable it.
+
+The [new run](differential.jsonl) uses the same compact arm label as the earlier run. It consumed 6,157 tokens total, with 6/10 first-file hits. The four remaining misses were pagination, leaderboard, manifest and telemetry. Both visible tests reached the same observed lines and boundaries in these tasks. Recompute the summary with
+
+```sh
+docker compose exec -T -e PYTHONPATH=/app studio python /benchmarks/run.py --compact-only --report /benchmarks/differential.jsonl
+```
+
+## Fresh project slices
+
+The [external runner](external.py) checks the original tests, inserts a single regression in an in-memory copy and requires both red and green cases. Each task receives one plan and one patch. It rechecks the same suite in a fresh job and compares the result with the original implementation. The model receives the issue and selected buggy source. Reference edits stay outside its prompts. These tasks were new to this benchmark. Prior model exposure to upstream code is unknown.
+
+| Project | Selected files | Tests | Initially failed | Original top 1 | Differential top 1 | Exact repair | Tokens |
+| --- | ---: | ---: | ---: | --- | --- | --- | ---: |
+| AKKI | 4 | 32 | 8 | Yes | Yes | Yes | 3,696 |
+| Boltons | 5 | 49 | 2 | Yes | Yes | Yes | 3,311 |
+| More Itertools | 4 | 33 | 2 | No | Yes | Yes | 913 |
+
+These jobs have no standalone replay. The original ranking uses lexical retrieval. The new ranking uses Ochiai with BM25 tie-breaking. The table compares pre-model rankings on the same failures. Only the new pipeline generated patches. Test files and selected modules are a small search space. No additional hidden tests were used here. The full More Itertools recipe suite did not finish within the worker budget, so the run includes its first ten complete test classes. AKKI's private source and mutation are excluded from distribution.
+
+To reproduce the two public slices, start Compose and configure the provider as above. Clone the sources outside the Studio build context. Review the [selected paths and mutations](public-cases.json) before running. Append `--check` for a model-free preflight.
+
+```sh
+git clone https://github.com/mahmoud/boltons.git ../eval-boltons
+git -C ../eval-boltons checkout d31d821d56c8f7756af9c30a864077f2e5855321
+git clone https://github.com/more-itertools/more-itertools.git ../eval-more
+git -C ../eval-more checkout 38a26e64cb4527d8130cc1c64bb182cd3841946e
+docker compose run --rm -T -e PYTHONPATH=/app -v "$PWD/../eval-boltons:/repos/boltons:ro" -v "$PWD/../eval-more:/repos/more-itertools:ro" studio python /benchmarks/external.py /benchmarks/public-cases.json
+```

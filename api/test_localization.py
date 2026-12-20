@@ -27,3 +27,41 @@ class Localization(unittest.TestCase):
         self.assertEqual(brief(baseline), "Calls: src.py:convert\n> assert output\nE AssertionError")
         baseline["tail"] = "x" * 5000
         self.assertLess(len(brief(baseline)), 900)
+
+
+class Differential(unittest.IsolatedAsyncioTestCase):
+    def test_spectra(self):
+        from harness.localization import differential, rerank
+        job = Job(repo_id="lib", mode="eval", task_prompt="select",
+                  focus="test_app.py", files=dict.fromkeys(["app.py","lib.py","test_app.py"], "pass"))
+        a, b, c = ["test_app.py::"+t for t in ("a","b","c")]
+        baseline = dict(cases={a:"incomplete", b:"passed", c:"incomplete"},
+                        failures=[a], spectra={a:{"app.py":[2], "lib.py":[1,1,-1]},
+                                             b:{"app.py":[2], "lib.py":[1]},
+                                             c:{"app.py":[3]}})
+        scores = differential(job, baseline)
+        self.assertEqual(scores["lib.py"], (1.0, 1))
+        self.assertAlmostEqual(scores["app.py"][0], 2**-0.5)
+        self.assertEqual(rerank(["app.py","lib.py"], scores)[0], "lib.py")
+        self.assertFalse(differential(job, dict(baseline, failures=[])))
+        del baseline["spectra"][b]
+        self.assertFalse(differential(job, baseline))
+
+    async def test_worker_boundary_and_skips(self):
+        from harness.tools import run_trace_sandboxed
+        from harness.localization import differential
+        job = Job(repo_id="lib", mode="eval", task_prompt="expiry",
+                  focus="test_app.py", files={
+                      "lib.py":"def valid(now, limit):\n    return now <= limit",
+                      "test_app.py":"""import pytest
+from lib import valid
+def test_expired(): assert not valid(1, 1)
+def test_active(): assert valid(1, 2)
+def test_skip(): pytest.skip()
+"""})
+        baseline = await run_trace_sandboxed(job, {}, coverage=True)
+        self.assertEqual(baseline["failures"], ["test_app.py::test_expired"])
+        self.assertEqual(differential(job, baseline), {"lib.py": (1., 2)})
+        plain = await run_trace_sandboxed(job, {})
+        self.assertEqual(plain["cases"], baseline["cases"])
+        self.assertFalse(plain["spectra"])

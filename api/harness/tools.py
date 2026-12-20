@@ -1,3 +1,4 @@
+import os
 import hashlib
 import json
 import re
@@ -72,7 +73,8 @@ def get_subgraph(job, seeds, hops, budget):
     return selected, "".join(parts)
 
 
-async def run_trace_sandboxed(job, changes):
+async def run_trace_sandboxed(job, changes, *, coverage=False):
+    spectra, failures = {}, []
     files = {**job.files, **changes}
     modes = set()
     for path in files:
@@ -89,7 +91,9 @@ async def run_trace_sandboxed(job, changes):
     async with httpx.AsyncClient(timeout=35, trust_env=False) as client:
         for mode in sorted(modes) + (["trace"] if job.trace else []):
             data = job.trace.model_dump() if mode == "trace" else {"input": {}}
-            response = await client.post("http://python-studio:8080/run", json={**data,"files":files,"mode":mode})
+            if coverage and mode == "suite":
+                data["input"] = {"coverage": True}
+            response = await client.post(os.getenv("STUDIO_WORKER_URL", "http://python-studio:8080/run"), json={**data,"files":files,"mode":mode})
             response.raise_for_status()
             if mode == "trace":
                 events = [json.loads(line) for line in response.text.splitlines() if line]
@@ -103,6 +107,9 @@ async def run_trace_sandboxed(job, changes):
                 tests = result.get("tests") or {}
                 rows = tests.get("cases") or {}
                 cases.update(rows)
+                if coverage and mode == "suite":
+                    spectra = tests.get("spectra", {})
+                    failures = tests.get("failures", [])
                 if not rows or tests.get("excluded") or any(v != "passed" for v in rows.values()):
                     passed = False
             passed &= result.get("ok") is True
@@ -111,7 +118,7 @@ async def run_trace_sandboxed(job, changes):
             elapsed += result.get("ms",0)
             codes.append(result.get("exit_code"))
     log = "\n".join(logs)
-    return dict(elapsed_ms=elapsed,passed=passed, cases=cases, frames=frames, tail="\n".join(log.splitlines()[-40:])[-4000:],
+    return dict(spectra=spectra, failures=failures, elapsed_ms=elapsed,passed=passed, cases=cases, frames=frames, tail="\n".join(log.splitlines()[-40:])[-4000:],
                 code=next((v for v in codes if v), codes[-1]),
                 exception=next(iter(re.findall(r"(?m)\b(\w+(?:Error|Exception))\b", log)), None),
                 output=digest(json.dumps(outputs,sort_keys=True)) if job.trace else None)

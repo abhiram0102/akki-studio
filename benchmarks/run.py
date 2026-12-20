@@ -32,7 +32,7 @@ def load(task,arm):
     files={p.name:p.read_text(encoding="utf8") for p in sorted(root.glob("*.py"))}
     graph=arm=="compact_trace"
     return Job(repo_id="repair",mode="eval",files=files,focus="test_case.py",
-               task_prompt=task["task"],max_retries=0,token_budget=6000,
+               task_prompt=task["task"],differential=graph,max_retries=0,token_budget=6000,
                links=imports(files) if graph else [],
                trace={"steps":[["test_case","test_reported"]],"input":[]} if graph else None)
 

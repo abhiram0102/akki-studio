@@ -45,6 +45,7 @@ class Job(MemoryScope):
     capture: Capture | None = None
     trace: Trace | None = None
     token_budget: int = Field(12000, ge=256, le=200000)
+    differential: bool = True
     max_retries: int = Field(3, ge=0, le=3)
 
     @model_validator(mode="after")

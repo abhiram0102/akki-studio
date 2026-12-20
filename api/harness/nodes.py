@@ -4,8 +4,8 @@ import re
 from langgraph.types import interrupt
 from .state import Patch
 from .knowledge import context
-from .slices import symbol_slice
-from .localization import brief, rank, trace_rank
+from .slices import definitions, symbol_slice
+from .localization import brief, differential, rank, rerank, trace_rank
 from .tools import test_file, apply_patch, digest, get_subgraph, run_trace_sandboxed
 from routers.provider import complete, Question, PROMPT_LIMIT
 
@@ -18,10 +18,18 @@ def nodes_for(job, usage=None):
     def compact(s):
         path = job.focus.partition(":")[0]
         return (job.mode != "explain" and path.endswith(".py") and test_file(path)
-                and not job.capture and s["baseline"].get("frames") and not s.get("retry_count"))
+                and not job.capture and (s["baseline"].get("frames") or s["baseline"].get("peaks")) and not s.get("retry_count"))
 
     async def ingest_evidence(s):
-        baseline = {} if job.mode == "explain" else await run_trace_sandboxed(job, {})
+        path = job.focus.partition(":")[0]
+        collect = job.differential and path.endswith(".py") and test_file(path) and not job.capture
+        baseline = {} if job.mode == "explain" else await run_trace_sandboxed(job, {}, coverage=collect)
+        if collect and job.mode != "explain" and not baseline.get("cases"):
+            # A tight worker limit may have interrupted instrumentation.
+            baseline = await run_trace_sandboxed(job, {})
+        if collect:
+            baseline["peaks"] = differential(job, baseline)
+            baseline.pop("spectra", None)
         evidence = job.capture.model_dump() if job.capture else {}
         return {"baseline":baseline, "evidence":evidence,
                 "stop":"Baseline already passed. Supply a failing test or trace." if baseline.get("passed") else ""}
@@ -30,7 +38,9 @@ def nodes_for(job, usage=None):
         focus=job.focus.split(":")[0]
         if test_file(focus) and focus.endswith(".py") and not s.get("retry_count"):
             ranking = trace_rank if compact(s) else rank
-            return {"suspects":[*ranking(job,s["baseline"])[:2],focus]}
+            initial = ranking(job, s["baseline"])
+            paths = rerank(initial, s["baseline"].get("peaks", {}))
+            return {"suspects":[*paths[:2],focus]}
         seeds = [focus, *s.get("new_symbols", [])]
         for row in s["evidence"].get("frames", []) + s["baseline"].get("frames", []):
             path = row.get("file") or row.get("path")
@@ -45,6 +55,20 @@ def nodes_for(job, usage=None):
         budget = min(job.token_budget, PROMPT_LIMIT-len(job.task_prompt)-8000)
         cases=s["baseline"].get("cases",{})
         packet=symbol_slice(job,cases,budget) if cases and not s.get("retry_count") and not test_file(job.focus.split(":")[0]) else None
+        top = s["suspects"][0] if s["suspects"] else None
+        peak = s["baseline"].get("peaks", {}).get(top)
+        if compact(s) and peak and len(job.files[top].encode()) > budget // 2:
+            try:
+                names = definitions(job.files[top])
+            except (SyntaxError, RecursionError):
+                names = {}
+            for name, node in names.items():
+                if node.lineno <= peak[1] <= node.end_lineno:
+                    focused = job.model_copy(update={"focus":f"{top}:{name}"})
+                    # Leave space for implementation dependencies on suites with many failures.
+                    failing = {k:v for k,v in cases.items() if v != "passed"}
+                    packet = symbol_slice(focused, dict(list(failing.items())[:2]), budget)
+                    break
         paths, text = packet or get_subgraph(job, s["suspects"], s["hops"], budget)
         return {"selected":paths,"packed":text,"tokens_used":len(text.encode()),
                 "stop":"" if paths else "No eligible source fits the context budget"}

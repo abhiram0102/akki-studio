@@ -17,12 +17,13 @@ We ran Qwen4-35B-A3B-Fable-5-Q8_0 on ten small Python projects with seeded bugs.
 | Lexical file search | 8/10 | 5/10 | Unmeasured | 1,252 |
 | Original graph + trace | 10/10 | 5/10 | Unmeasured | 2,256 |
 | Compact graph + trace | 10/10 | 5/10 | 10/10 | 610.5 |
+| Compact + differential execution | 10/10 | 6/10 | 10/10 | 617.5 |
 
-**Compact context cut median token use by 73% from the original graph run.** Initial ranking still missed half the files. Qwen used the source and a short replay summary to identify the faulty file during planning, then received that file for editing.
+**Comparing failing and passing tests moved initial localization from 5/10 to 6/10.** The cache defect surfaced when two numeric operands were equal only in the failing case. Four defects still tied on execution evidence and the fallback ranking missed them. Median token use remained 73% below the original graph run.
 
-The compact run reused the same ten fixtures in a later session. These results cover traced Python tests in Repair with retries disabled. Generalization to unseen projects, the interactive Build supervisor and cross-session memory remains unmeasured.
+We also seeded one fresh regression in each of three real project slices. Initial ranking found 2/3 files without coverage and 3/3 with it. Qwen restored the exact original implementation in each case. All 114 selected tests passed afterward. These small, separate Repair runs do not establish general performance on entire repositories or naturally occurring bugs.
 
-[Protocol and research](benchmarks/README.md) · [Original trials](benchmarks/qwen.jsonl) · [Compact trials](benchmarks/compact.jsonl) · [Worker isolation and approval](docs/architecture.md)
+[Protocol and research](benchmarks/README.md) · [Original trials](benchmarks/qwen.jsonl) · [Compact trials](benchmarks/compact.jsonl) · [Differential trials](benchmarks/differential.jsonl) · [External trials](benchmarks/external.jsonl) · [Worker isolation and approval](docs/architecture.md)
 
 ## Run locally
 

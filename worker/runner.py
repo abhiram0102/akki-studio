@@ -37,11 +37,77 @@ def restrict():
 # Record pytest outcomes separately from program output. In particular, never
 # infer that tests ran from a success-looking line printed by a project.
 SUITE = """
-import json, os, pytest, sys
+import ast, json, os, pytest, sys
+
+# Keep only project line numbers and equality at simple numeric comparisons.
+# No operand values, project expressions or overloaded comparisons are evaluated.
+root = os.getcwd() + os.sep
+comparisons = {}
+remaining = 12000
+line_budget = 500000
+byte_budget = 200000
+
+def comparison_sites(path):
+    if path not in comparisons:
+        sites = {}
+        try:
+            with open(path, encoding="utf8") as src:
+                tree = ast.parse(src.read(200000))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Compare) and len(node.ops) == 1
+                        and isinstance(node.left, ast.Name)
+                        and isinstance(node.comparators[0], ast.Name)):
+                    sites.setdefault(node.lineno, []).append((node.left.id, node.comparators[0].id))
+        except (SyntaxError, OSError, ValueError, RecursionError, UnicodeError):
+            pass
+        comparisons[path] = sites
+    return comparisons[path]
+
 class Results:
     def __init__(self):
         self.cases = {}
         self.excluded = 0
+        self.spectra = {}
+        self.failures = []
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        global remaining, byte_budget
+        if sys.argv[3] != "coverage" or remaining <= 0 or sys.gettrace():
+            yield
+            return
+        hits = {}
+        def trace(frame, event, arg):
+            global remaining, line_budget
+            filename = frame.f_code.co_filename
+            if remaining <= 0 or not filename.startswith(root) or not filename.endswith(".py"):
+                return None
+            if event == "line":
+                line_budget -= 1
+                if line_budget <= 0:
+                    remaining = 0
+                    return None
+                path = filename[len(root):]
+                lines = hits.setdefault(path, set())
+                line = frame.f_lineno
+                before = len(lines)
+                lines.add(line)
+                for left, right in comparison_sites(filename).get(line, ()):
+                    a, b = frame.f_locals.get(left), frame.f_locals.get(right)
+                    if type(a) in (int, float) and type(b) in (int, float) and a == b:
+                        lines.add(-line)
+                remaining -= len(lines) - before
+            return trace
+        sys.settrace(trace)
+        try:
+            yield
+        finally:
+            sys.settrace(None)
+            self.spectra[item.nodeid] = {p: sorted(v) for p, v in hits.items()}
+            byte_budget -= len(json.dumps({item.nodeid:self.spectra[item.nodeid]}))
+            if remaining <= 0 or byte_budget <= 0:
+                remaining = 0
+                self.spectra.clear()
 
     def pytest_collection_finish(self, session):
         for item in session.items:
@@ -55,6 +121,10 @@ class Results:
             self.excluded += 1
 
     def pytest_runtest_logreport(self, report):
+        if report.when == 'teardown' and (report.failed or report.skipped) and report.nodeid in self.failures:
+            self.failures.remove(report.nodeid)
+        if sys.argv[3] == "coverage" and report.when == 'call' and report.failed and not hasattr(report, 'wasxfail'):
+            self.failures.append(report.nodeid)
         if report.failed or report.skipped or hasattr(report, 'wasxfail'):
             self.cases[report.nodeid] = 'incomplete'
         elif report.when == 'call' and report.passed and self.cases.get(report.nodeid) == 'pending':
@@ -148,7 +218,8 @@ def job(files, mode, data, module="", function="", steps=None, binary=None, edge
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as events:
             tracing=mode=='trace'
             if mode=='suite':
-                cmd=['-I','-c','import sys, pytest; sys.path.insert(0, ".")\n'+SUITE,str(events.fileno()),module or '.']
+                cmd=['-I','-c','import sys, pytest; sys.path.insert(0, ".")\n'+SUITE,str(events.fileno()),module or '.',
+                     'coverage' if isinstance(data, dict) and data.get('coverage') is True else 'plain']
             if tracing:
                 cmd=['-c', Path(__file__).with_name('trace_job.py').read_text(), str(events.fileno())]
                 data=[steps,edges or [],data[1],parallel]

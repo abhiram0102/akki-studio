@@ -1,0 +1,38 @@
+[
+  {
+    "name": "boltons",
+    "files": [
+      "boltons/strutils.py",
+      "boltons/mathutils.py",
+      "tests/test_strutils.py",
+      "tests/test_mathutils.py",
+      "boltons/__init__.py"
+    ],
+    "mutation": [
+      "cleaned = ANSI_SEQUENCES.sub('', text)",
+      "cleaned = ANSI_SEQUENCES.sub(' ', text)"
+    ],
+    "issue": "Removing terminal color escapes is introducing unwanted spaces. Preserve content and original string or binary type.",
+    "target": "boltons/strutils.py",
+    "focus": "tests/test_strutils.py",
+    "root": "/repos/boltons"
+  },
+  {
+    "name": "more-itertools",
+    "files": [
+      "more_itertools/recipes.py",
+      "more_itertools/more.py",
+      "tests/test_recipes.py",
+      "more_itertools/__init__.py"
+    ],
+    "mutation": [
+      "return list(islice(iterable, n))",
+      "return list(islice(iterable, n + 1))"
+    ],
+    "issue": "Taking a prefix consumes an extra element from longer iterators. Return at most the requested number without advancing past it.",
+    "target": "more_itertools/recipes.py",
+    "focus": "tests/test_recipes.py",
+    "root": "/repos/more-itertools",
+    "stop_before": "class FlattenTests("
+  }
+]

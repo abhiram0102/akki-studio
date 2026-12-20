@@ -63,3 +63,39 @@ def brief(baseline):
              if line.startswith(("E ", "> "))]
     return "Calls: " + " ".join(calls)[:450] + "\n" + (
         "\n".join(lines)[:500] or baseline["tail"][-400:])
+
+
+def differential(job, baseline):
+    """Max line/predicate Ochiai per file. Require both kinds of completed tests."""
+    cases = baseline.get("cases", {})
+    rows = baseline.get("spectra", {})
+    failures = baseline.get("failures", [])
+    if not isinstance(rows, dict) or not isinstance(failures, list):
+        return {}
+    failed = {t for t in failures if isinstance(t, str) and cases.get(t) == "incomplete"}
+    passed = {t for t, status in cases.items() if status == "passed" and
+              t.split("::")[0].endswith(".py")}
+    if not failed or not passed or not (failed | passed) <= rows.keys():
+        return {}
+    counts = [Counter(), Counter()]
+    for test in failed | passed:
+        if not isinstance(rows[test], dict):
+            return {}
+        for path, lines in rows[test].items():
+            if path not in job.files or not path.endswith(".py") or test_file(path):
+                continue
+            if not isinstance(lines, list) or any(type(n) != int or not n for n in lines):
+                return {}
+            counts[test in failed].update((path, n) for n in set(lines))
+    peaks = {}
+    for key, hits in counts[1].items():
+        path, line = key
+        score = hits / math.sqrt(len(failed) * (hits + counts[0][key]))
+        # Prefer explicit boundary observations, then earlier lines, on ties.
+        peaks[path] = max(peaks.get(path, (0, False, 0)), (score, line < 0, -abs(line)))
+    return {p: (score, -line) for p, (score, _, line) in peaks.items()}
+
+
+def rerank(paths, peaks):
+    # Stable ordering preserves lexical + replay evidence for tied spectra.
+    return sorted(paths, key=lambda p: -peaks.get(p, (0, 0))[0])
