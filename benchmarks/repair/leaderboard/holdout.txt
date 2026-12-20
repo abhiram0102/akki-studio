@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit([{"name":"b","score":-1},{"name":"a","score":-1},{"name":"c","score":0}]) == ["c","a","b"]
+
+
+def test_alternate():
+    assert submit([]) == []

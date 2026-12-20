@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit(["-2.005"]) == -201
+
+
+def test_alternate():
+    assert submit(["1.015","2.00"]) == 302

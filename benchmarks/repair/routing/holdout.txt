@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit("/x+y%2Bz") == ["x+y+z"]
+
+
+def test_alternate():
+    assert submit("/%C3%A9/") == ["é"]

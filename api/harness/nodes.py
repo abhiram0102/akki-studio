@@ -5,7 +5,8 @@ from langgraph.types import interrupt
 from .state import Patch
 from .knowledge import context
 from .slices import symbol_slice
-from .tools import apply_patch, digest, get_subgraph, run_trace_sandboxed
+from .localization import rank
+from .tools import test_file, apply_patch, digest, get_subgraph, run_trace_sandboxed
 from routers.provider import complete, Question, PROMPT_LIMIT
 
 
@@ -13,7 +14,7 @@ def locations(log, files):
     return [p for p in files if p in log and p.endswith((".py",".js",".ts",".mts",".mjs"))][:16]
 
 
-def nodes_for(job):
+def nodes_for(job, usage=None):
     async def ingest_evidence(s):
         baseline = {} if job.mode == "explain" else await run_trace_sandboxed(job, {})
         evidence = job.capture.model_dump() if job.capture else {}
@@ -21,7 +22,10 @@ def nodes_for(job):
                 "stop":"Baseline already passed. Supply a failing test or trace." if baseline.get("passed") else ""}
 
     def localize_fault(s):
-        seeds = [job.focus.split(":")[0], *s.get("new_symbols", [])]
+        focus=job.focus.split(":")[0]
+        if test_file(focus) and focus.endswith(".py") and not s.get("retry_count"):
+            return {"suspects":[*rank(job,s["baseline"])[:2],focus]}
+        seeds = [focus, *s.get("new_symbols", [])]
         for row in s["evidence"].get("frames", []) + s["baseline"].get("frames", []):
             path = row.get("file") or row.get("path")
             matches = [path] if path in job.files else [p for p in job.files if path and p.endswith("/"+path)]
@@ -34,7 +38,7 @@ def nodes_for(job):
     def pack_context(s):
         budget = min(job.token_budget, PROMPT_LIMIT-len(job.task_prompt)-8000)
         cases=s["baseline"].get("cases",{})
-        packet=symbol_slice(job,cases,budget) if cases and not s.get("retry_count") else None
+        packet=symbol_slice(job,cases,budget) if cases and not s.get("retry_count") and not test_file(job.focus.split(":")[0]) else None
         paths, text = packet or get_subgraph(job, s["suspects"], s["hops"], budget)
         return {"selected":paths,"packed":text,"tokens_used":len(text.encode()),
                 "stop":"" if paths else "No eligible source fits the context budget"}
@@ -49,6 +53,8 @@ def nodes_for(job):
         if history:
             prompt=history+"\n"+prompt
         result = await complete(Question(goal=prompt,action=action))
+        if usage is not None:
+            usage.append({k:result.get(k) for k in ("model","prompt_tokens","completion_tokens")})
         return result["model"],result["answer"].strip()
 
     async def generate_answer(s):

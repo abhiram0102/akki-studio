@@ -103,7 +103,7 @@ sequenceDiagram
   actor Dev as Developer
   participant UI as TraceView.jsx and trace.mjs
   participant API as FastAPI and python_studio.py
-  box Worker container
+  box Internal Docker network · read-only worker container
     participant Runner as runner.py
     participant Child as Restricted trace_job.py process
   end
@@ -128,6 +128,18 @@ sequenceDiagram
 
 Captured requests do not automatically populate every Ask, Plan or Build prompt. A matching source URL is a candidate link. A correlated request records what the instrumented server actually handled.
 
+### What limits a run?
+
+The Compose worker has no host project mount. The API sends file contents over the internal network. The worker constructs a temporary directory per job, starts a child as UID and GID 65534, and removes the directory at job exit. The parent enforces a 24-second wall timeout and attempts to kill the process group on completion.
+
+| Scope | Configured controls |
+| --- | --- |
+| [Worker container](../compose.yaml) | Read-only root, 64 MiB temporary filesystem, 768 MiB memory, two CPUs, 64 PID limit, internal network, no new privileges |
+| [Job child](../worker/runner.py) | 15 CPU seconds, 512,000-byte file size limit, 96 file descriptors, no core dumps, seccomp restrictions including socket creation and connection |
+| [Integration checks](../api/test_boundaries.py) | Run an ordinary script through the worker and inspect its UID, working directory, resource limits, seccomp and no-new-privileges flags |
+
+These limits assume the provided Compose configuration. The parent worker serves requests on its internal network. The child runs in a reused container and shares the host kernel. Use trusted projects locally. The integration checks do not establish resistance to hostile code or verify individual syscall filters.
+
 ## 4. Shared project memory
 
 [Repository.jsx](../ui/Repository.jsx) assigns an opaque workspace ID. The [directory registry](../ui/projectIdentity.mjs) compares browser directory handles, and browser snapshots keep the ID locally. Imported project files cannot choose a workspace ID.
@@ -135,13 +147,46 @@ Captured requests do not automatically populate every Ask, Plan or Build prompt.
 ```mermaid
 flowchart LR
   UI[ProjectMemory.jsx] -->|Review, decide, clear| API[routers/memory.py]
-  API --> G[(Local knowledge graph)]
+  API --> G[(harness.db.knowledge)]
+  Team[routers/team.py] -->|AsyncSqliteSaver| CP[(harness.db)]
+  Repair[routers/assistant.py] -->|AsyncSqliteSaver| CP
   Execution[python_studio.py] -->|Trace and test summaries| G
-  Team[routers/team.py] -->|Plans and reviewed changes| G
-  Repair[routers/assistant.py] -->|Failures and approved repairs| G
+  Team -->|Plans and reviewed changes| G
+  Repair -->|Failures and approved repairs| G
   G -->|Two-hop retrieval| Context[Role-specific context]
   Context --> Team
   Context --> Repair
 ```
 
 [knowledge.py](../api/harness/knowledge.py) stores file-to-file edges, records from individual runs and the file versions each record depends on. It normalizes execution-root paths, follows incoming and outgoing dependencies, and skips records whose required versions are missing or changed. Project-wide decisions have no file dependency. Private agent state and the supervisor checkpoint remain separate. The graph stores evidence summaries rather than raw trace arguments or complete file bodies.
+
+### What survives a reset?
+
+| Store | Key | Purpose | Deletion |
+| --- | --- | --- | --- |
+| LangGraph checkpoints in `/data/harness.db` | Thread UUID and checkpoint ID | Resume a suspended run, replay Repair steps, enforce decisions | Discard the run |
+| Graph in `/data/harness.db.knowledge` | Workspace ID and file content hashes | Retrieve evidence from earlier sessions | Clear project memory |
+| Browser snapshots in IndexedDB | Snapshot ID | Reopen files, layout and session | Delete the browser snapshot |
+
+The two SQLite files share a Docker volume. They have independent transactions. A checkpoint can commit before the corresponding memory write, so the graph is not a transactional replay log. [The concurrency test](../api/test_boundaries.py) checks overlapping writes and independent deletion. It does not establish multi-process support.
+
+## 5. Where the public benchmark enters
+
+The [public comparison](../benchmarks/README.md) runs the production [Repair graph](../api/harness/graph.py) in evaluation mode. Normal Repair allows a bounded retry after verification failure and pauses for approval before returning edits. Evaluation stops after one proposed patch and never applies it to a workspace. The benchmark excludes interactive Build and persistent project memory.
+
+```mermaid
+flowchart LR
+  A[Reproduce failure] --> B[Rank and pack source]
+  B --> C[Plan repair]
+  C --> D[Propose exact edits]
+  D --> E[Verify in worker]
+  E -->|Failure| F{Retries left?}
+  F -->|Yes| G[Diagnose failure]
+  G --> D
+  G -->|New files| B
+  F -->|No| H[Escalate]
+  E -->|Green in Repair| I{Human approval}
+  I -->|Approve| J[Release draft edits]
+  I -->|Reject| H
+  E -->|Green in evaluation| K[Score held-out tests]
+```

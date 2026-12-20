@@ -1,0 +1,52 @@
+[
+  {
+    "name": "inventory",
+    "task": "Reserve the last available unit when stock exactly matches the requested quantity. Continue to reject overselling.",
+    "target": "stock.py"
+  },
+  {
+    "name": "pagination",
+    "task": "Page numbers start at one. Return up to the requested page size in the original order and preserve partial final pages.",
+    "target": "bounds.py"
+  },
+  {
+    "name": "ledger",
+    "task": "Round the total amount to cents with decimal half-up rounding, including negative amounts. Never round individual entries.",
+    "target": "currency.py"
+  },
+  {
+    "name": "routing",
+    "task": "Decode percent escapes in URL path segments. Keep literal plus signs. An encoded slash belongs inside a segment.",
+    "target": "escaping.py"
+  },
+  {
+    "name": "shipping",
+    "task": "Free shipping eligibility must be based on the discounted subtotal. Keep the existing inclusive free shipping threshold.",
+    "target": "entry.py"
+  },
+  {
+    "name": "calendar",
+    "task": "Group timestamps by their UTC date. Respect the original numeric timezone offset before converting.",
+    "target": "buckets.py"
+  },
+  {
+    "name": "leaderboard",
+    "task": "Return the highest scores first. Break ties by ascending username, regardless of input order.",
+    "target": "ranking.py"
+  },
+  {
+    "name": "cache",
+    "task": "An item expiring at the current instant is stale. Exclude expired entries and retain the order of fresh ones.",
+    "target": "lifetime.py"
+  },
+  {
+    "name": "manifest",
+    "task": "Deduplicate labels after trimming and Unicode case folding. Preserve first appearance order and emit normalized text.",
+    "target": "entry.py"
+  },
+  {
+    "name": "telemetry",
+    "task": "Return the arithmetic mean of recorded samples. Missing samples are null. Zero is a valid sample. Return null if no samples exist.",
+    "target": "readings.py"
+  }
+]

@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit({"available": "17", "requested": "17"}) == {"accepted": True, "remaining": 0}
+
+
+def test_alternate():
+    assert submit({"available": 7, "requested": 4}) == {"accepted": True, "remaining": 3}

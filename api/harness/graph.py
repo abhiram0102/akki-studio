@@ -11,9 +11,9 @@ def after_verify(s):
     return "diagnose_failure"
 
 
-def build(job, saver):
+def build(job, saver, usage=None):
     graph = StateGraph(HarnessState)
-    for name, fn in nodes_for(job).items():
+    for name, fn in nodes_for(job, usage).items():
         graph.add_node(name,fn)
     def commit_patch(state):
         # The client owns the working tree. Only release the verified overlay.

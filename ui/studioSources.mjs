@@ -1,3 +1,4 @@
+import localization from '../api/harness/localization.py'
 import knowledge from '../api/harness/knowledge.py'
 import memory from '../api/routers/memory.py'
 // Explicit allowlist of API source shipped with Explore Studio.
@@ -19,6 +20,7 @@ import supervisor from '../api/harness/supervisor.py'
 import tools from '../api/harness/tools.py'
 
 export const studioSources=Object.freeze({
+  'harness/localization.py':localization,
   'routers/memory.py':memory,
   'harness/knowledge.py':knowledge,
   'main.py':main,

@@ -12,6 +12,8 @@ RUN pip install --no-cache-dir "langgraph>=1.0,<2" "langgraph-checkpoint-sqlite>
 COPY api/*.py ./
 COPY api/harness harness
 COPY api/routers routers
+COPY benchmarks/repair /benchmarks/repair
+COPY benchmarks/run.py benchmarks/validate.py benchmarks/qwen.jsonl /benchmarks/
 RUN mkdir /data && chown 65534:65534 /data
 ENV HARNESS_DB=/data/harness.db
 COPY --from=build /src/dist public

@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit({"number": 1, "size": 1, "items": [9]}) == [9]
+
+
+def test_alternate():
+    assert submit({"number": 4, "size": 3, "items": [1,2]}) == []

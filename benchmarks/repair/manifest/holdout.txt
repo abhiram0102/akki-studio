@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit(["Straße","STRASSE","Tea"]) == ["strasse","tea"]
+
+
+def test_alternate():
+    assert submit(["x"," X ","y","X"]) == ["x","y"]

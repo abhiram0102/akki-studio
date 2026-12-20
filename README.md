@@ -8,6 +8,19 @@
 
 > **What works today** · Python supports source exploration, execution, replay and pytest. JavaScript and TypeScript support static exploration. Other text files open in the editor. No model or Studio account is required for local exploration and execution.
 
+## Can Studio repair a failing test?
+
+We ran Qwen4-35B-A3B-Fable-5-Q8_0 on ten small Python projects with seeded bugs. Each approach got one plan and one patch per project. A fix had to pass two visible tests and two held-out tests.
+
+| Context supplied to LangGraph Repair | Pass@1 | Faulty file ranked first | Median tokens per task |
+| --- | ---: | ---: | ---: |
+| Lexical file search | 8/10 (80%) | 5/10 (50%) | 1,252 |
+| Studio v3 import graph + execution trace | 10/10 (100%) | 5/10 (50%) | 2,256 |
+
+**Two more fixes cost 80% more tokens at the median.** The first-ranked file was identical on every pair. A patch could still succeed using another file in context. This single small run measures Repair with retries disabled. It leaves the interactive Build supervisor, cross-session memory and large-repository performance untested.
+
+[Reproduce the comparison](benchmarks/README.md) · [Inspect all 20 trials](benchmarks/qwen.jsonl) · [See worker isolation, checkpoints and approval](docs/architecture.md)
+
 ## Run locally
 
 Install Docker with Compose. From the directory containing [compose.yaml](compose.yaml), run

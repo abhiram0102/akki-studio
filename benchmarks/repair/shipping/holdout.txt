@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit({"subtotal":5100,"coupon":100}) == 5000
+
+
+def test_alternate():
+    assert submit({"subtotal":5000,"coupon":5000}) == 400

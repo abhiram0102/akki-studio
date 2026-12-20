@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit("2024-02-29T23:30:00-04:00") == "2024-03-01"
+
+
+def test_alternate():
+    assert submit("2026-05-02T04:00:00+05:30") == "2026-05-01"

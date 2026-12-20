@@ -1,0 +1,9 @@
+from entry import submit
+
+
+def test_boundary():
+    assert submit({"now":0,"rows":[{"expires":0,"value":8},{"expires":-1,"value":2}]}) == []
+
+
+def test_alternate():
+    assert submit({"now":8,"rows":[{"expires":10,"value":0}]}) == [0]
