@@ -5,6 +5,9 @@ services:
     ports: ["127.0.0.1:8787:8000"]
     networks: [default, sandbox]
     environment:
+      FAST_MODEL_URL: ${FAST_MODEL_URL:-}
+      FAST_MODEL_NAME: ${FAST_MODEL_NAME:-}
+      FAST_MODEL_KEY: ${FAST_MODEL_KEY:-}
       MODEL_URL: ${MODEL_URL:-}
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_PROTOCOL: ${MODEL_PROTOCOL:-openai}

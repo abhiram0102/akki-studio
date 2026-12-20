@@ -25,14 +25,17 @@ async def assistant(question: Question, request: Request):
     return await complete(question)
 
 
-async def complete(question: Question):
+async def complete(question: Question, fast=False):
     if len(question.goal) > PROMPT_LIMIT:
         raise HTTPException(413, f"Configured provider limit is {PROMPT_LIMIT} prompt characters.")
     url=os.environ.get("MODEL_URL")
     model=os.environ.get("MODEL_NAME")
+    alternate = fast and os.getenv("FAST_MODEL_URL") and os.getenv("FAST_MODEL_NAME")
+    if alternate:
+        url,model=os.environ["FAST_MODEL_URL"],os.environ["FAST_MODEL_NAME"]
     if not url or not model:
         raise HTTPException(503, "Set MODEL_URL and MODEL_NAME in Compose to enable the assistant.")
-    token=os.environ.get("MODEL_KEY")
+    token=os.environ.get("FAST_MODEL_KEY" if alternate else "MODEL_KEY")
     headers={"Authorization":"Bearer "+token} if token else {}
     try:
         async with httpx.AsyncClient(timeout=230,trust_env=False) as client:
@@ -42,7 +45,7 @@ async def complete(question: Question):
             if question.action and os.getenv("MODEL_JSON") == "1":
                 payload["response_format"] = {"type": "json_object"}
                 payload["temperature"] = 0.1
-            paired = os.getenv("MODEL_PROTOCOL") == "studio"
+            paired = not alternate and os.getenv("MODEL_PROTOCOL") == "studio"
             if paired:
                 payload = {"goal":question.goal}
                 header_file = os.environ.get("MODEL_HEADERS_FILE")

@@ -62,6 +62,8 @@ def get_subgraph(job, seeds, hops, budget):
             continue
         symbol = job.focus.partition(":")[2].split(".")[-1]
         pos = code.find(symbol) if path == job.focus.partition(":")[0] and symbol else 0
+        if symbol and path == job.focus.partition(":")[0] and "def "+symbol in code:
+            pos = code.index("def "+symbol)
         start = max(0, pos-room//4)
         block = header + code[start:].encode()[:room].decode(errors="ignore")
         budget -= len(block.encode())
@@ -82,6 +84,7 @@ async def run_trace_sandboxed(job, changes):
     if not modes:
         modes.add("suite")
     cases, logs, codes, frames = {}, [], [], []
+    elapsed = 0
     passed = True
     async with httpx.AsyncClient(timeout=35, trust_env=False) as client:
         for mode in sorted(modes) + (["trace"] if job.trace else []):
@@ -105,9 +108,10 @@ async def run_trace_sandboxed(job, changes):
             passed &= result.get("ok") is True
             if mode != "trace" or not result.get("ok"):
                 logs.append(result.get("log", ""))
+            elapsed += result.get("ms",0)
             codes.append(result.get("exit_code"))
     log = "\n".join(logs)
-    return dict(passed=passed, cases=cases, frames=frames, tail="\n".join(log.splitlines()[-40:])[-4000:],
+    return dict(elapsed_ms=elapsed,passed=passed, cases=cases, frames=frames, tail="\n".join(log.splitlines()[-40:])[-4000:],
                 code=next((v for v in codes if v), codes[-1]),
                 exception=next(iter(re.findall(r"(?m)\b(\w+(?:Error|Exception))\b", log)), None),
                 output=digest(json.dumps(outputs,sort_keys=True)) if job.trace else None)

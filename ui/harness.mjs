@@ -13,8 +13,8 @@ import {graphPacket} from './graphContext.mjs'
 import {connections} from './connections.mjs'
 
 const clip=(s,n)=>s.length<=n?s:s.slice(0,n)+'…'
-const blocked=/(^|\/)(\.git|\.env[^/]*|\.ssh|\.npmrc|\.pypirc|\.venv|node_modules|credentials[^/]*|secrets?[^/]*|id_rsa|id_ed25519)(\/|$)|\.(pem|key|pfx|p12)$/i
-export const eligible=(p,v)=>typeof v==='string'&&!blocked.test(p)&&!v.includes('PRIVATE KEY-----')
+import {eligible} from './eligible.mjs'
+export {eligible}
 const safeFiles=files=>Object.fromEntries(Object.entries(files).filter(([p,v])=>eligible(p,v)))
 const roles={
  Plan:'Architect. Ask about consequential unknowns with clarify. Suggest optional features and benefits. Specify a file-by-file plan with owners, interfaces and dependencies. Deliver a concrete plan with requirements, assumptions, alternatives, data model, failure cases, tests, deployment, capacity estimates with units, scaling triggers and rollback. Do not implement.',

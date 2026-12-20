@@ -133,11 +133,27 @@ Open **New project → Ask AI** to start from an idea, or select a symbol in a r
 
 | LangGraph mode | What the model can do | Your controls |
 | --- | --- | --- |
-| **Ask** | Explain source, inspect a Python call graph and reuse up to two recent exchanges on the same selection. | Preview context and control trace sharing. |
-| **Plan** | Inspect the project and consult specialists with separate notes. | Refine requirements or **Use plan in Build**. Planning cannot edit or run files. |
-| **Build** | Create and revise multiple files, run Python scripts and pytest, inspect failures and retry. | Start only on trusted code. Stop, add guidance, review diffs and apply explicitly. |
+| **Ask** | Retrieve graph neighbors and answer from selected source. | Select a file or symbol. Clear question history to remove recent turns from future requests. |
+| **Plan** | Translate requirements into a dependency-ordered file plan. | Review owners, checks and risks. **Use plan in Build** submits the plan for a fresh Build review. |
+| **Build** | Stage source and tests, verify them in the worker and request an independent review. | Use trusted code. Approve the file plan and final patch separately. **Apply to draft** updates the editor. Save to folder explicitly. |
 
-**Try a measurable goal.** Ask for a CLI that totals expense CSVs by category using Decimal, rounds final totals half up, rejects non-finite values and prints sorted output. Require tests and try additional inputs yourself.
+### How the Python supervisor works
+
+1. Intake receives the request, recent answers and repository metadata. If the model reports clarity below 0.8 or asks a question, the graph pauses. **Send reply** resumes the SQLite checkpoint and repeats intake with your answers. The score is a model estimate.
+2. Evidence and localization run in parallel. Ask and Plan skip execution. Build can run an existing baseline. The localizer follows file connections and selects source excerpts within a byte budget.
+3. The analyst answers Ask. The architect assigns Plan and Build files to backend, frontend, data, operations or tests. The API rejects cycles and unresolved dependencies. Build requires a new test file. Request revisions before approving.
+4. File owners run in dependency order with their own input, role guidance and staged output. The verifier compares collected tests against the baseline. A critic reviews passing changes. Repair can retry implementation edits up to three times. Repeated failures or a block require investigation. A green suite alone cannot prove completeness.
+5. Inspect **Agents** for timings, selected context, handoffs and model usage. The UI stores the timeline in the workspace. Private agent state lasts one assignment. The supervisor checkpoints shared results locally. Editing Markdown under **Context and agent instructions** changes guidance for the architect and assigned file owners. It cannot grant tool permissions.
+
+The backend accepts briefs up to 160,000 characters and condenses long requests in sections. Check the task brief for omissions. Budget limits default to 32 inference calls, 480,000 input characters and 900 seconds of active work. Provider limits still apply. Configure FAST_MODEL_URL and FAST_MODEL_NAME together to route intake and planning to a separate compatible endpoint. Otherwise they use the primary model.
+
+POST `/api/protected/team/stream` starts a run. POST `/api/protected/team/{id}/resume` takes the unchanged job, checkpoint ID and answer. A changed job or stale checkpoint cannot resume. DELETE `/api/protected/assistant/{id}` removes local checkpoints. They can contain prompts, source, test logs and changes. The local API receives eligible text. Selected excerpts and diagnostics reach your configured model.
+
+### Run the AKKI regression comparison
+
+With access to the AKKI Git history, run `python tools/akki_cases.py /path/to/AKKI /private/cases.json`. Keep this bundle private. Copy it into the Studio container at `/tmp/studio-eval.json`, reopen **Ask AI → Repair**, then choose **Run A/B benchmark**. A new run replaces the local report.
+
+Five historical regression tests and five URL assertions target one AKKI discovery module. Studio checks that each case fails before editing. The single arm sees a fixed source window. The team uses connected source and a critic. Both have one patch attempt and run the same tests. This evaluates repair components independently of interactive planning. Download the report to compare failures, calls, elapsed time and character counts. Only provider-reported token counts measure input tokens.
 
 ### Repair an existing project
 
@@ -148,33 +164,7 @@ Open **Ask AI → Repair** in the editor or execution graph. Choose **Explain fl
 3. **Approve and apply to draft** releases the checked edits to the editor. Use **Save to folder** to write them. Rejection and evaluation leave the draft untouched. The harness does not commit to Git.
 4. **Replay latest checkpoints** shows immutable snapshots from the latest run in this tab. Use **Delete local checkpoints** before leaving to discard the run. The SQLite volume persists across restarts and can contain source excerpts, changed file contents, prompts, diagnostics and diffs. The model sees selected excerpts and diagnostics. Avoid confidential input.
 
-The Python API uses POST `/api/protected/assistant/stream` and POST `/api/protected/assistant/{run_id}/resume` with a checkpoint ID and Boolean approval. GET `/api/protected/assistant/{run_id}/history` returns snapshots. DELETE `/api/protected/assistant/{run_id}` discards a run. Use the same-origin Studio client header. Run one local API process. The source budget is a conservative UTF-8 byte bound, separate from provider token usage. Existing Ask, Plan and Build sessions still use their browser workflows.
-
-**Deep** uses graph neighbors, declared dependencies and excerpts from the original brief. Plan and Build accept up to 160,000 characters at the start of a run. Long briefs are summarized in sections and the original text remains in the checkpoint. Summaries may omit details. Inspect **Project goal**, **Prompt usage by call** and the acceptance checks before approving changes. Deep builds check the proposed contract for inconsistencies before writing new projects. If a revised contract remains disputed, Studio shows the concern and disables automatic deployment. Deep builds run a separate source review after tests. A finding must quote the current code and give a counterexample. Review can trigger repairs and more tests. **Compact** skips this review and extra source retrieval.
-
-The default per-request ceiling is 23,500 characters. Set `MODEL_PROMPT_CHARS` in Compose up to 262,144 only after confirming the endpoint accepts the payload with room for output. The OpenAI-compatible adapter requests `MODEL_OUTPUT_TOKENS` (default 8,192). Paired Studio endpoints control their own output length. Character counts are separate from actual provider token counts.
-
-Each Plan or Build invocation has a 32-call budget including consultations. **Continue** resumes the checkpoint. **Tested revisions** can restore the last six tested drafts. Restored revisions require fresh verification. **Browser snapshot** stores the session with the project in this browser. Closing the panel interrupts a run. Editing the underlying source resets the session.
-
-### Start from an idea
-
-In **New project → Ask AI → Build**, describe the outcome. Studio asks the architect for a file graph with owners, dependencies, responsibilities, an interface contract and acceptance tests. With **Review file plan and feature choices first** enabled, answer questions and select improvements, then choose **Update file plan** to review the revision. Choose **Approve & build** when ready. Turn off review to accept the architect's defaults automatically.
-
-**Acceptance checks** lists planned user outcomes and their pytest function names. Review the list for missing behavior before approving. A missing named test blocks release, even when every collected test passes. A matching test name establishes that a case ran. Inspect the assertions to confirm it proves the outcome. Studio checks the served HTML and top-level JavaScript and CSS against the source files, but browser interactions still require separate testing.
-
-Studio dispatches files using the proposed dependencies. Each owner gets the contract, neighboring signatures and its own assignment. Pytest runs without a model round trip. On failure a reviewer selects a repair target using actual assertions, then the owner can patch or rewrite it. The suite runs again. Invalid output, repeated failures or the call limit can pause the run. This path is for empty projects using the automatic supervisor. Existing repositories and directly assigned specialists use the interactive tool loop.
-
-For planned WSGI apps with an index.html, an independent worker request checks that the root response matches the file. Failed cases can be rerun for exception locations. Detected assertion failures lock generated test modules against further model edits. If the test itself is incorrect, inspect the contract before starting a revised build. Repeated identical failures can pause a run even before the call budget is spent.
-
-Expand **Prompt usage by call** for character counts and provider-reported input tokens where available. Reports from an older checkpoint may lack per-call measurements.
-
-### Customize specialists and inspect their work
-
-Open **Ask AI → Plan or Build → Agent instructions & artifacts**. Select a role and edit its Markdown before the run. **Browser snapshot** keeps those project settings in this browser. The source defaults live in [ui/agents](ui/agents). The browser bundles the defaults at build time. Role permissions remain in [team.mjs](ui/team.mjs) and cannot be elevated by editing a manual.
-
-Each call uses the selected mission and a review or handoff section, with up to two relevant prior evidence records. Studio also selects up to two [engineering guides](ui/guides) by explicit topic matches for retrieval, events, storage, scaling, identity and integrations. The usage report lists selected guide names and retrieved IDs. Run artifacts include a file contract, named acceptance evidence, per-role assignments, diffs, a review timeline, available tool output and deployment status. The record history is bounded to 150 items and the recent event log to 50. **Export Markdown ZIP** creates a separate local package. It can contain source code and diagnostics. Inspect it before sharing.
-
-Studio checks planned Python files for syntax errors and common incomplete implementations before testing. These checks cannot establish semantic correctness. If a repair regresses the suite, you can restore a higher-scoring draft and rerun verification. Passing case counts alone do not establish product quality.
+The Python API uses POST `/api/protected/assistant/stream` and POST `/api/protected/assistant/{run_id}/resume` with a checkpoint ID and Boolean approval. GET `/api/protected/assistant/{run_id}/history` returns snapshots. DELETE `/api/protected/assistant/{run_id}` discards a run. Use the same-origin Studio client header. Run one local API process. The source budget is a conservative UTF-8 byte bound, separate from provider token usage.
 
 ### Launch a local preview from Studio
 
@@ -184,31 +174,12 @@ For trusted projects only, enable the optional launcher in a separate terminal o
 python tools/preview.py --studio-port 8787 --image akki-studio-python-studio
 ```
 
-Open Studio using `http://127.0.0.1:8787` (the origin must match). Enable **Deploy locally after checks** before building, or choose **Deploy locally** on a verified release. This grants permission to run generated code without inspecting every diff. The launcher accepts eligible text files on loopback port 8801 from the configured browser origin. Local processes can also call this service. Turn it off when unused.
-
-A WSGI browser app needs an importable callable, a health endpoint and HTML at the root. Studio checks both endpoints before showing **Open local preview**. A failed launch check can trigger up to two repair attempts. This does not test browser interactions. Each launch uses a separate Docker container and volume on a free loopback port from 8810 through 8819. Stop a preview with `docker stop CONTAINER_NAME` using the name shown by Studio. The volume remains. Closing Studio does not stop previews. These are local development deployments only.
-
-### Follow a build
-
-1. Describe a real outcome. Include the failure cases users care about. Open **Team & permissions** to select a specialist or let the supervisor choose.
-2. Watch the tool log. Expand **Specialist memory** to inspect assignments and reports. Each LangGraph specialist has its own goal, notes and permitted tools. The supervisor delegates one assignment at a time, with up to nine calls per assignment. Several roles can work on the same draft over successive turns.
-3. Expand **pytest** to check the actual results. Compare the diffs with your acceptance criteria. A green API suite can still miss a broken home page. **Continue** lets you request a regression test or a fix.
-4. Save a checkpoint before applying the files. Use **Test repository** to rerun the applied project.
-
-| Specialist | Work it can do |
-| --- | --- |
-| Architect, research, math | Define contracts, retrieve allowlisted documentation when enabled, check calculations |
-| Developer, database, backend | Integrate code, evaluate SQLite statements, implement and test services |
-| Frontend | Edit the interface and inspect scripts and API references statically |
-| Tester, reviewer | Write regression tests, run checks and report defects |
-| Operations, deployment | Assess capacity and propose a local WSGI release |
-
-The context count measures selected graph characters. It excludes instructions, memory, tool results and subsequent model calls. It does not measure billed token savings. Notes are scoped to the specialist inside Studio. Anyone with access to the saved project may read them.
+Open Studio using `http://127.0.0.1:8787` (the origin must match). For a reviewed WSGI application, open **Local Python preview** and supply the module, callable, health path and replica count. Choose **Deploy locally** to send eligible text to the launcher on loopback port 8801. Stop the launcher when unused. Test browser interactions separately.
 
 <details>
 <summary><strong>Run a reviewed WSGI release locally</strong></summary>
 
-Ask the deployment specialist for a release proposal with a health endpoint. After tests pass, open **Local release** and export the staging bundle. Review every included file for secrets and unsafe code. From the Studio checkout with the worker image built, run:
+Use **Download release** in the local Python preview form. Review every included file for secrets and unsafe code. From the Studio checkout with the worker image built, run:
 
 ```sh
 python tools/stage.py studio-release.json --name studio-review
@@ -237,8 +208,6 @@ For a new repository, **Export Git history** supplies a two-commit fast-import s
 
 </details>
 
-**Start with a specific question.** Select a Python function, open **Ask AI** and expand **Context & sources**. Inspect the preview and adjust the budget before sending. File mode shares the beginning of the file. Function mode uses the call graph.
-
 > Try this on `bounded` after the replay exercise
 >
 > “Which inputs make this function return a different type? Cite the condition and propose a boundary test.”
@@ -258,17 +227,6 @@ MODEL_NAME=gemma3:4b
 For OpenAI-compatible endpoints supporting structured output, set MODEL_JSON=1. For Studio endpoints accepting a goal and returning answer and model fields, set MODEL_PROTOCOL=studio. Studio checks the returned model against MODEL_NAME in this mode.
 
 If authentication is required, supply `MODEL_KEY` through your environment. Recreate the service with `docker compose up -d --force-recreate studio`. Keep credentials out of imported folders and version control.
-
-</details>
-
-<details>
-<summary><strong>What does the model receive, and how does the graph affect token use?</strong></summary>
-
-For Python questions, Studio starts at the selected function, follows callers and callees up to three hops, ranks names against the question and retains connecting paths. It visits at most 160 functions and sends up to 12 node records per packet.
-
-The default Ask graph budget is **8,000 serialized characters**. Instructions, the question and optional captured values are additional. The model can request another listed function within a four-call limit, so later requests can include source outside the first preview. Edits send the complete selected function under a separate limit.
-
-When the provider reports prompt usage, Studio displays input tokens per call. Compare the sum across calls for the same task. Savings depend on the tokenizer, question and follow-ups. A small packet can omit relevant code.
 
 </details>
 

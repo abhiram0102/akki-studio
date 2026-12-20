@@ -1,5 +1,5 @@
 import {validate} from './repository.mjs'
-import {eligible} from './harness.mjs'
+import {eligible} from './eligible.mjs'
 
 // Git fast-import counts bytes, not UTF-16 code units. Never interpolate source
 // into the command stream without a length-prefixed data record.

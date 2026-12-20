@@ -1,3 +1,4 @@
+import Benchmark from './Benchmark.jsx'
 import React,{useEffect,useRef,useState} from 'react'
 import {api} from './api.mjs'
 import {fingerprint,project,streamRun} from './harnessStream.mjs'
@@ -75,6 +76,7 @@ export default function RepairPanel({workspace,files,graph,index,symbol,traceCon
  }
  const view=timeline[cursor]||result
  return <div className="agentBody">
+  <Benchmark/>
   <label>Backend task <select disabled={busy} value={mode} onChange={e=>setMode(e.target.value)}>
    <option value="debug_and_patch">Repair with approval</option>
    <option value="explain">Explain flow · read only</option>

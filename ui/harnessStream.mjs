@@ -1,5 +1,5 @@
 import {connections} from './connections.mjs'
-import {eligible} from './harness.mjs'
+import {eligible} from './eligible.mjs'
 import {plan} from './trace.mjs'
 
 export function project(files,index,graph,symbol,trace){
@@ -19,7 +19,7 @@ export function project(files,index,graph,symbol,trace){
 }
 
 export async function streamRun(path,body,signal,receive){
- const response=await fetch('/api/protected/assistant/'+path,{method:'POST',signal,
+ const response=await fetch(path==='benchmark'||path.startsWith('team/')?'/api/protected/'+path:'/api/protected/assistant/'+path,{method:'POST',signal,
   headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify(body)})
  if(!response.ok){
   const detail=(await response.json().catch(()=>({}))).detail
