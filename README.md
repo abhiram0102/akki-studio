@@ -10,7 +10,7 @@
 
 ## Open a large checkout
 
-Choose **Open folder** for a linked workspace with on-demand source loading, a persistent browser index and change detection. Use **Full Studio** for execution, tracing and Ask AI. For read-only exploration without Docker, build the app and run `python tools/workspace.py /path/to/project`. [See the setup, real browser benchmarks and limitations](docs/workspace.md).
+Choose **Open folder** for a linked workspace with on-demand source loading, a persistent browser index and change detection. Use **Full Studio** for execution, tracing and Ask AI. For large local Git checkouts, configure **STUDIO_FOLDERS** in the Studio API. The same picker supports editable and read-only folders. In Full Studio, use **Architecture** for grouped dependencies, **Around file** for direct neighbors and **Unlinked** for missing evidence. [See the setup, real browser benchmarks and limitations](docs/workspace.md).
 
 ## Can Studio repair a failing test?
 

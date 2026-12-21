@@ -10,7 +10,7 @@ import {EditorView} from '@codemirror/view'
 import {HighlightStyle,syntaxHighlighting} from '@codemirror/language'
 import {tags} from '@lezer/highlight'
 import Welcome,{Signature} from './Welcome.jsx'
-import {Maximize2,Minimize2,Undo2,Download,Save,Network,Activity,Boxes,Files,Workflow,Package,Terminal,Play,FlaskConical,Plus,Upload,ChevronDown,ChevronUp,FileCode2} from 'lucide-react'
+import {FolderOpen,Maximize2,Minimize2,Undo2,Download,Save,Network,Activity,Boxes,Files,Workflow,Package,Terminal,Play,FlaskConical,Plus,Upload,ChevronDown,ChevronUp,FileCode2} from 'lucide-react'
 import {Requests,useShelf} from './Session.jsx'
 import TraceView from './TraceView.jsx'
 import SourceFlow from './SourceFlow.jsx'
@@ -91,7 +91,14 @@ function Binary({path,data}){
 }
 
 export default function Repository({initial,studioFiles,name,back,apply,visible}){
- const [fast,setFast]=useState(()=>new URLSearchParams(location.search).get('workspace')==='local'?{began:performance.now()}:null)
+ const [fast,setFast]=useState(null)
+ const [mounts,setMounts]=useState([]),[choosing,promptFolder]=useState(false)
+ useEffect(()=>{api('folders','GET').then(setMounts).catch(()=>{})},[])
+ function openMount(mount){
+  if(dirty&&!confirm('Leave your current draft and open another folder?'))return
+  promptFolder(false)
+  setFast({...mount,began:performance.now(),skip,sourceOnly})
+ }
  async function browse(root){
   if(dirty&&!confirm('Leave your current draft and open another folder?'))return
   const began=performance.now()
@@ -162,7 +169,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  }
  const index=useMemo(()=>{
   const result=Object.create(null),next=new Map()
-  const changedSet=cache.current.size!==Object.keys(files).length||Object.keys(files).some(p=>!cache.current.has(p)||p.endsWith('vite.config.js')&&cache.current.get(p).data!==files[p])
+  const changedSet=cache.current.size!==Object.keys(files).length||Object.keys(files).some(p=>!cache.current.has(p)||/(?:^|\/)vite\.config\.[cm]?[jt]s$/.test(p)&&cache.current.get(p).data!==files[p])
   for(const p of Object.keys(files).sort()){
    const old=cache.current.get(p)
    const root=old&&old.data===files[p]?old.root:analyze(p,files[p])
@@ -182,13 +189,13 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  const node=useMemo(()=>root&&flatten(root).find(n=>identity(n)===active)||root,[root,active])
  const fn=node?.kind==='function'&&node.qual&&path.endsWith('.py')?node:null
  const linked=links[owner]||[]
- function visit(n,toggle){
+ function visit(n,toggle,keepMap=false){
   const id=identity(n),next=new Set(open)
   if(toggle&&next.has(id))next.delete(id);else next.add(id)
   if(n.kind!=='folder')widen(false)
   if(!toggle){
    setFlow(false)
-   search('');filter(false);level(true)
+   search('');filter(false);level(!keepMap)
    let dir=''
    for(const bit of n.path.split('/').slice(0,-1)){dir+=bit+'/';next.add(identity({kind:'folder',name:bit,path:dir}))}
    for(const item of flatten(index[n.path]))if(item.from<=n.from&&item.to>=n.to)next.add(identity(item))
@@ -301,7 +308,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    await browse(root)
   }catch(e){if(e.name!=='AbortError')report(e.message+' Use folder copy instead.')}
  }
- function importFiles(e,mode,directory=null){
+ function importFiles(e,mode,directory=null,preferred=null,prefix=null){
   let list=directory?[]:Array.from(e.target.files)
   if(e)e.target.value=''
   if(!directory&&!list.length)return
@@ -312,7 +319,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     commit({...files,[path]:decode(new Uint8Array(await list[0].arrayBuffer()))});return
    }
    const began=performance.now()
-   let local=null,omitted=0,warning="",incoming
+   let local=null,omitted=0,warning=prefix?' / Scoped to '+prefix:'',incoming
    if(directory){
     report('Scanning '+directory.name)
     const result=await openLocal(directory,{sourceOnly,skip,report})
@@ -350,13 +357,13 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     commit({...files,...incoming},keys[0])
    }else{
     const meta=local?.data
-    const start=meta&&Object.hasOwn(incoming,meta.path)?meta.path:startFile(incoming)
+    const start=preferred&&Object.hasOwn(incoming,preferred)?preferred:meta&&Object.hasOwn(incoming,meta.path)?meta.path:startFile(incoming)
     const spaceReady=directory?folderSpace(directory).catch(()=>newSpace()):newSpace()
     if(mode==='folder')await warmIndex(incoming)
     const linked=directory?{root:directory,baseline:Object.assign(Object.create(null),incoming),graphBytes:local?.bytes}:null
     const incomingSpace=await spaceReady
     setSpace(incomingSpace);linkFolder(linked)
-    enter();report(keys.length+(keys.length===1?' file':' files')+' imported in '+((performance.now()-began)/1000).toFixed(1)+'s'+(omitted+list.length-entries.length?' / '+(omitted+list.length-entries.length)+' entries skipped':'')+(linked?' / Linked locally. Save to folder writes changes.':' / Browser copy')+warning);level(keys.length===1||keys.length>1200);commit(incoming,start);setSession({mode:'Ask'})
+    enter();report(keys.length+(keys.length===1?' file':' files')+' imported in '+((performance.now()-began)/1000).toFixed(1)+'s'+(omitted+list.length-entries.length?' / '+(omitted+list.length-entries.length)+' entries skipped':'')+(linked?' / Linked locally. Save to folder writes changes.':' / Browser copy')+warning);level(keys.length===1);commit(incoming,start);setSession({mode:'Ask'})
     title(mode==='folder'?list[0].webkitRelativePath.split('/')[0]:list[0].name.replace(/\.zip$/i,''))
     bind(associations);stash(null);arrange({});focus('');queue([]);basePath('');toggle(new Set());search('');filter(false)
     const opened=new Set()
@@ -441,16 +448,34 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   }
  }
  const compatible=Object.keys(files).length<=48&&Object.keys(files).every(k=>/^[a-zA-Z_]\w{0,60}\.(py|json|txt|csv|md|yaml|yml|xml|tsv|sql|toml|jsonl)$/.test(k)&&typeof files[k]==='string')&&Object.values(files).join('').length<=150000
- if(fast)return <Workspace source={fast} close={()=>setFast(null)} full={fast.root?()=>{
-  setFast(null);importFiles(null,'folder',fast.root)
- }:null}/>
+ if(fast)return <Workspace source={fast} close={()=>setFast(null)} full={(paths,selected,prefix)=>{
+  setFast(null)
+  if(fast.root){importFiles(null,'folder',fast.root);return}
+  if(!paths.some(sourceEntry)){report('No supported source in this folder.');return}
+  const list=paths.filter(sourceEntry).map(path=>({
+   name:path.split('/').pop(),webkitRelativePath:fast.name+'/'+path,
+   handle:{async getFile(){
+    const response=await fetch('/api/protected/folders/file',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify({id:fast.id,path})})
+    if(!response.ok)throw Error('Unable to open this source in the full snapshot.')
+    return response.blob()
+   }}
+  }))
+  importFiles({target:{files:list}},'folder',null,selected,prefix)
+ }}/>
  return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
  {requests&&<Requests inspect={row=>{setSession(s=>({...s,mode:'Repair',repairCapture:row}));capture(false);trace(false);talk(true);widen(false);isolate(false)}} index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
  {tracing&&<TraceView linked={!!folderLink} workspace={workspace} applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
+ {choosing&&<div className="shade"><div role="dialog" aria-label="Open folder" className="mountChooser">
+  <h2>Open folder</h2>
+  <p>Choose a project linked to this Studio installation.</p>
+  {mounts.map(m=><button key={m.id} onClick={()=>openMount(m)}><FolderOpen/>{m.name}<small>{m.writable?'Editable':'Read only'}</small></button>)}
+  <button onClick={()=>{promptFolder(false);pickFolder()}}>Browse this device…</button>
+  <button onClick={()=>promptFolder(false)}>Cancel</button>
+ </div></div>}
  {home&&<Welcome relink={root=>job(async()=>{
   if(await root.requestPermission({mode:'read'})!=='granted')throw Error('Read permission required. Try Open folder.')
   await browse(root)
- })} dropFolder={dropFolder} openFolder={pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
+ })} dropFolder={dropFolder} openFolder={mounts.length?()=>promptFolder(true):pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
  <header className="workspaceHead">
  <Signature home={()=>{report('');showHome(true)}}/>
  <input aria-label="Repository name" value={label} onChange={e=>title(e.target.value)}/>
@@ -477,7 +502,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  <nav><input type="search" aria-label="Search repository" placeholder="Find symbol…" value={query} onChange={e=>search(e.target.value)}/>
  <button onClick={()=>{expand(new Set());toggle(new Set())}}>Collapse</button><button onClick={()=>ask('New file')}><Plus/>File</button><button disabled={busy} onClick={()=>add.current.click()}><Upload/>Upload</button></nav>
  {flow?<SourceFlow files={files} index={index} visit={visit} query={query} selected={root&&flatten(root).find(n=>n.kind==='function'&&identity(n)===active)}/>:!detail&&!assets?<DependencyMap key={String(wide)+String(home)+String(compact)} files={files} layoutPositions={layout} arrange={arrange} items={items} index={index} links={links} active={path} visit={visit} expanded={expanded} toggle={p=>toggle(new Set([...expanded,p]))}/>:<div className="tree"><Branch items={items} ctx={ctx}/>{!items.length&&<p>No matching files</p>}</div>}
- <footer>{flow?'Expand calls to follow arguments. Open source to edit.':assets?'Choose a file to preview, replace or link.':detail?'Expand a function to inspect its logic. ↗ follows a reference.':'Click a folder to expand it or a file to browse its symbols.'}</footer>
+ <footer>{flow?'Expand calls to follow arguments. Open source to edit.':assets?'Choose a file to preview, replace or link.':detail?'Expand a function to inspect its logic. ↗ follows a reference.':'Select a folder to expand, a file for its neighbors or an arrow for source lines.'}</footer>
  </article>
  <article className="editorPanel">
  <nav className="fileBar">

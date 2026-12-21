@@ -1,7 +1,42 @@
 import {flatten,resolveImport} from './repository.mjs'
 
+// Only direct, quoted asset URLs. Avoid resolving through dynamic base URLs.
+function htmlLinks(root,text,index,add){
+ if(/<base\s/i.test(text))return
+ const dir=root.path.slice(0,root.path.lastIndexOf('/')+1)
+ const webRoot=dir.split(/(?:^|\/)public\//)[0]
+ const prefix=webRoot&&!webRoot.endsWith('/')?webRoot+'/':webRoot
+ const tags=/<!--[\s\S]*?-->|<(script|link)\b[^>]*>/gi
+ let line=1,last=0
+ for(const match of text.matchAll(tags)){
+  if(!match[1])continue
+  const script=match[1].toLowerCase()==='script'
+  if(!script&&!/\srel\s*=\s*['"]stylesheet['"]/i.test(match[0]))continue
+  const url=match[0].match(script?/\ssrc\s*=\s*['"]([^'"]+)['"]/i:/\shref\s*=\s*['"]([^'"]+)['"]/i)?.[1]
+  if(!url||/^(?:\w+:|\/\/)/.test(url))continue
+  const spec=url.split(/[?#]/)[0]
+  if(!spec||/[{}$]/.test(spec))continue
+  let target
+  if(spec.startsWith('/')){
+   const possible=[prefix+spec.slice(1),prefix+'public'+spec].filter(p=>Object.hasOwn(index,p))
+   if(possible.length===1)target=possible[0]
+  }else target=resolveImport(root.path,'./'+spec,index)
+  if(!target)continue
+  line+=text.slice(last,match.index).split('\n').length-1
+  last=match.index
+  add({path:root.path,kind:'config',name:url,children:[],line,from:last,to:last+match[0].length},target,script?'script':'stylesheet',url)
+ }
+}
+
 // These are source references. A matching URL does not establish a runtime destination.
 export function connections(files,index){
+ const definitions=new Map()
+ for(const root of Object.values(index)){
+  const names=new Map()
+  for(const n of flatten(root))if(['function','class'].includes(n.kind))
+   names.set(n.name,names.has(n.name)?null:n)
+  definitions.set(root.path,names)
+ }
  const result=[],routes=new Map(),requests=[]
  function add(node,target,type,detail='',dest){
   if(target && target!==node.path && Object.hasOwn(index,target))
@@ -10,6 +45,7 @@ export function connections(files,index){
  for(const root of Object.values(index)){
   const path=root.path,text=files[path],dir=path.slice(0,path.lastIndexOf('/')+1)
   if(typeof text!=='string')continue
+  if(/\.html?$/i.test(path))htmlLinks(root,text,index,add)
   if(root.name==='Dockerfile'||/^(docker-)?compose\.ya?ml$/.test(root.name)){
    let from=0,line=0
    for(const raw of text.split('\n')){
@@ -26,8 +62,12 @@ export function connections(files,index){
   }
   for(const n of flatten(root)){
    if(n.kind==='import'){
-    add(n,n.target,'import',n.name)
+    add(n,n.target,n.reexport?'re-export':'import',n.spec||n.name)
     for(const target of n.modules||[])add(n,target,'import',n.name)
+   }
+   if((n.kind==='call'||n.kind==='render')&&n.direct&&n.target!==path){
+    const dest=definitions.get(n.target)?.get(n.symbol)
+    if(dest||n.kind==='render')add(n,n.target,n.kind,n.name,dest)
    }
    if(n.kind!=='call'&&n.kind!=='decorator')continue
    const raw=text.slice(n.from,Math.min(n.to,n.from+600))
@@ -37,6 +77,13 @@ export function connections(files,index){
    }
    if(n.name==='os.path.join'&&/^os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*['"]([^'"/]+)['"]\)$/.test(raw))
     add(n,dir+raw.split(/['"]/)[1],'path')
+   if(n.direct&&n.symbol==='apiRequest'&&definitions.get(n.target)?.get(n.symbol)){
+    const request=raw.match(/^[^(]+\(\s*['"](GET|POST|PUT|PATCH|DELETE)['"]\s*,\s*['"](\/[^'"?#]+)['"]/i)
+    const fn=definitions.get(n.target).get(n.symbol)
+    const body=files[n.target].slice(fn.from,fn.to)
+    if(request&&/apiRequest\(\s*method\s*,\s*url\b/.test(body)&&/\bfetch\(\s*url\s*,\s*\{\s*method\s*[,}]/.test(body))
+     requests.push([n,request[1].toUpperCase()+' '+request[2]])
+   }
    const route=n.name.match(/^(?:app|router|api|blueprint)\.(route|get|post|put|patch|delete)$/i)
    const uri=raw.match(/^[^(]+\(\s*f?(['"])([^'"]+)\1/)?.[2]
    if(!uri)continue

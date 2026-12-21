@@ -4,8 +4,8 @@ import {bucket,extract,resolveEdges,isSource,changedPaths} from './workspaceGrap
 let recovering=false,source,db,observer,busy=false,again=false,revision,records,paths,handles,dirty=new Set(),timer
 const send=(type,fields)=>self.postMessage({type,...fields})
 async function request(endpoint,params){
- const r=await fetch('/workspace/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify(params)})
- if(!r.ok)throw Error('Local workspace unavailable. Check the launcher and folder permissions.')
+ const r=await fetch('/api/protected/folders/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify(params)})
+ if(!r.ok)throw Error('Local workspace unavailable. Check your folder permissions.')
  return r.json()
 }
 function openDB(){
@@ -47,6 +47,7 @@ async function inventory(force){
   if(!info.files)return
   return {entries:new Map(Object.entries(info.files)),version:info.revision}
  }
+ if(paths&&dirty.size===0&&!force&&observer)return
  const {list}=await scan(source.root,source)
  handles=new Map(list.map(item=>[item.webkitRelativePath.slice(source.root.name.length+1),item.handle]))
  const entries=new Map([...handles.keys()].map(path=>[path,'asset']))
@@ -68,7 +69,18 @@ async function digest(text){
 async function update(force){
  const invalid=dirty
  dirty=new Set()
- const listing=await inventory(force||invalid.size>0)
+ let listing
+ if(source.root&&paths&&invalid.size&&[...invalid].every(p=>handles.has(p))){
+  const entries=new Map(paths)
+  try{
+   await parallel([...invalid],16,async p=>{
+    const f=await handles.get(p).getFile()
+    entries.set(p,f.size+':'+f.lastModified)
+   })
+   listing={entries}
+  }catch{/* Deleted paths require an inventory. */}
+ }
+ listing??=await inventory(force||invalid.size>0)
  if(!listing)return
  const {entries,version}=listing
  const assets=[]
@@ -102,13 +114,15 @@ async function update(force){
    next.set(p,{stamp:entries.get(p),skipped:true,imports:[],symbols:[]})
    continue
   }
-  if(batch.length>=256||bytes+size>1800000){batches.push(batch);batch=[];bytes=0}
+  if(batch.length>=(source.root?256:1536)||bytes+size>5800000){batches.push(batch);batch=[];bytes=0}
   batch.push(p);bytes+=size
  }
  if(batch.length)batches.push(batch)
- let done=0,parsed=0
+ let done=0,parsed=0,git=0
  await parallel(batches,source.root?1:4,async group=>{
-  const texts=source.root?null:await request('index',{id:source.id,paths:group})
+  const packet=source.root?null:await request('index',{id:source.id,paths:group})
+  const texts=packet?.files
+  git+=packet?.git||0
   await parallel(group,24,async path=>{
    const stamp=entries.get(path)
    let text=texts?.[path]?.[1]
@@ -147,14 +161,15 @@ async function update(force){
   source.rebuild=false
  }
  let skipped=0,failed=0,edges=0
- const graph=[]
+ const graph=[],excluded=[]
  for(const [p,node] of records){
+  if(node.skipped||node.error)excluded.push([p,node.skipped?"Oversized":"Unreadable"])
   if(node.skipped)skipped++
   if(node.error)failed++
   edges+=node.targets.length
   if(node.targets.length||node.symbols.length)graph.push([p,node.targets,node.symbols])
  }
- send('ready',{graph,edges,parsed,skipped,failed,reused:records.size-parsed-skipped-failed,
+ send('ready',{graph,excluded,edges,parsed,git,skipped,failed,reused:records.size-parsed-skipped-failed,
   updated:first?[]:updated,removed,persistent:!!db,watch:observer||source.watching?'Live':'Polling',count:records.size})
 }
 async function refresh(force=false){
@@ -178,7 +193,10 @@ self.onmessage=({data})=>{
   source=data.source
   if(source.root&&self.FileSystemObserver){
    observer=new FileSystemObserver(events=>{
-    for(const e of events)dirty.add(e.relativePathComponents.join('/'))
+    for(const e of events){
+     dirty.add(e.relativePathComponents.join('/'))
+     if(e.relativePathMovedFrom)dirty.add(e.relativePathMovedFrom.join('/'))
+    }
     clearTimeout(timer)
     timer=setTimeout(()=>refresh(true),200)
    })

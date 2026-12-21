@@ -20,3 +20,9 @@
 .wsFocus{margin:22px 12px;padding:14px 10px;border:1px solid #64baa9;color:#a4eee1;border-radius:10px;text-align:center;overflow-wrap:anywhere;background:#153438}
 .wsFocus:before,.wsFocus:after{display:block;content:'↓';color:#75caba}
 @media(max-width:850px){.wsGrid{grid-template-columns:32% minmax(0,1fr);grid-template-rows:60% 40%}.wsGrid article{grid-area:1/2/3/3}.wsGrid aside:last-child{grid-area:2/1}.fastWorkspace header,.fastWorkspace footer{gap:6px;padding:7px;font-size:12px}}
+
+.repo .mountChooser{width:min(460px,94vw);padding:25px;border:1px solid #4b6172;border-radius:16px;background:#112031;box-shadow:0 24px 80px #030d19ab}
+.repo .mountChooser h2{font:32px Newsreader;margin:0}
+.repo .mountChooser p{color:#b9c7da}
+.repo .mountChooser button{display:flex;align-items:center;gap:10px;width:100%;padding:13px;margin-top:9px}
+.repo .mountChooser small{margin-left:auto;color:#92dcca}

@@ -154,3 +154,23 @@
 .repairMetrics b,.repairReport .added{color:#8ae5ce}
 .repairReport .removed{color:#f8aba0}
 .repairReport pre{font:13px/1.7 monospace}
+
+.repo .archTools{display:flex;align-items:center;flex-wrap:wrap;gap:5px;height:auto;flex:none}
+.repo .archTools button[aria-pressed=true]{background:#213951;color:#98eed9}
+.repo .archTools select,.repo .archEvidence select{max-width:100%;color:#dce7fa;background:#172c42;border:1px solid #36536f;border-radius:6px;font-size:12px;padding:5px}
+.repo .archHint{padding:5px 14px 8px;color:#abc7dd;font-size:12px;overflow-wrap:anywhere;background:#101e30}
+.repo .archEvidence{max-height:clamp(140px,26vh,300px);flex:none;border-block:1px solid #39506a}
+.repo .archEvidence>div{padding:8px 2px;border-top:1px solid #243c55}
+.repo .archEvidence code{display:block;color:#b5cae3;margin-top:5px;white-space:pre-wrap}
+
+.repo .archList{overflow:auto;flex:1;min-height:0;background:#0b1726;padding:0 12px 12px}
+.repo .archList section{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid #26384d;padding:8px 0}
+.repo .archList .inspected{background:#193248}
+.repo .archList button{display:flex;gap:8px;align-items:center;justify-content:flex-start;border:0;background:transparent;white-space:normal;overflow-wrap:anywhere;text-align:left;min-width:0;min-height:24px;padding:4px 7px;color:#e0ebfe}
+.repo .archList button:hover{background:#1b3349}
+.repo .archList button svg{flex:none;color:#91c9fa}
+.repo .archList .archKinds{grid-column:1/-1;font-size:12px;flex-wrap:wrap;gap:12px}
+.repo .archKinds svg{margin-left:auto}
+.repo .archList .archArrow{font-size:22px;color:#f6d192}
+.repo .archList .archExpand{font-size:12px;color:#9dbdd8;margin-top:6px}
+.repo .archEvidence input{display:block;width:100%;margin:6px 0}

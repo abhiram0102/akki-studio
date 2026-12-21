@@ -11,7 +11,7 @@ import {graphPacket} from './graphContext.mjs'
 const sources=Object.fromEntries(['main.py','python_studio.py','request_trace.py'].map(path=>[path,readFileSync('api/'+path,'utf8')]))
 test('index the shipped API and constrain graph retrieval',()=>{
  const {graph,edges}=projectIndex(sources)
- assert.equal(edges.filter(e=>e.from==='main.py').length,2)
+ assert.deepEqual(edges.filter(e=>e.from==='main.py').map(e=>e.type).sort(),['call','call','import','import'])
  const packet=graphPacket(graph,sources,'python_studio.py:install_python','worker',{budget:1400})
  assert.ok(packet.sources.length)
  assert.ok(JSON.stringify(packet).length<=1400)

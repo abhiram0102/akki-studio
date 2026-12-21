@@ -90,3 +90,48 @@ test('Explore Studio connects the API entry point to the active Python graphs',a
   ['harness/agents.py','routers/provider.py'],['routers/assistant.py','harness/graph.py']
  ])assert.ok(edges.some(e=>e.from===from&&e.to===to),from+' → '+to)
 })
+
+test('distinguish rendering, re-exporting, calling and literal HTTP matches',()=>{
+ const files={
+  'View.jsx':"import {Panel as Card} from './widgets.js'; import {apiRequest as send} from './request';\nexport function View(){send('GET','/orders');return <Card/>}",
+  'widgets.tsx':'export function Panel(){return <div/>}',
+  'barrel.js':"export {Panel} from './widgets.js'",
+  'request.js':'export function apiRequest(method,url){return fetch(url,{method})}',
+  'api.py':'@app.get("/orders")\ndef orders(): pass'
+ }
+ function rows(){
+  const idx=Object.fromEntries(Object.keys(files).map(p=>[p,dependencies(analyze(p,files[p]),files)]))
+  return connections(files,idx)
+ }
+ const links=rows()
+ assert.deepEqual(links.map(e=>e.type).sort(),['call','import','import','re-export','render','route match'])
+ assert.equal(links.find(e=>e.type==='render').dest.name,'Panel')
+ assert.equal(links.find(e=>e.type==='route match').node.line,2)
+ files['other.py']=files['api.py']
+ assert.ok(!rows().some(e=>e.type==='route match'))
+})
+
+test('nested Vite projects use their own aliases and reject paths outside root',()=>{
+ const files={
+  'vite.config.js':'"@": path.resolve(import.meta.dirname, "client", "src"),\nroot: path.resolve(import.meta.dirname, "client"),',
+  'client/src/utils.js':'','nested/src/utils.ts':'',
+  'nested/vite.config.ts':'"@": path.resolve(import.meta.dirname, "src"),',
+  'nested/src/index.ts':"import '@/utils'",'docs/sample.js':"import '@/utils'",
+  'client/src/app.js':"import '@/utils'"
+ }
+ const idx=Object.fromEntries(Object.keys(files).map(p=>[p,dependencies(analyze(p,files[p]),files)]))
+ assert.deepEqual(connections(files,idx).map(e=>e.to),['nested/src/utils.ts','client/src/utils.js'])
+})
+
+test('HTML entries resolve explicit local assets with source lines',()=>{
+ const files={
+  'client/index.html':'<!-- <script src="/src/main.jsx"></script> -->\n<script src="/src/main.jsx"></script>\n<script src="/browser/launch.js?v=3"></script>',
+  'client/src/main.jsx':'','client/public/browser/launch.js':'',
+  'client/public/browser/index.html':'<link rel="stylesheet" href="./style.css">',
+  'client/public/browser/style.css':''
+ }
+ const idx=Object.fromEntries(Object.keys(files).map(p=>[p,dependencies(analyze(p,files[p]),files)]))
+ assert.deepEqual(connections(files,idx).map(e=>[e.to,e.node.line]),[
+  ['client/src/main.jsx',2],['client/public/browser/launch.js',3],['client/public/browser/style.css',1]
+ ])
+})

@@ -108,7 +108,7 @@ export function indexBatches(files,cores){
  }
  return jobs.map(job=>{
   const sources=Object.create(null)
-  for(const path of paths)sources[path]=path.endsWith('vite.config.js')?files[path]:null
+  for(const path of paths)sources[path]=/(?:^|\/)vite\.config\.[cm]?[jt]s$/.test(path)?files[path]:null
   for(const path of job.paths)sources[path]=files[path]
   return {paths:job.paths,files:sources}
  })
@@ -164,6 +164,13 @@ export function analyze(path,text){
    if(/Function|Method/.test(type)&&node.body||type==='ClassDeclaration'){
     const id=node.id||node.key||owner?.id||owner?.key
     next=add(parent,type==='ClassDeclaration'?'class':'function',id?.name||'(anonymous)',node.start,node.end,{signature:short(node.start,node.body.start)})
+   }else if(type==='JSXOpeningElement'){
+    next=add(parent,'render',short(node.name.start,node.name.end),node.start,node.end)
+   }else if(node.source&&/^(ImportDeclaration|ExportNamedDeclaration|ExportAllDeclaration)$/.test(type)){
+    next=add(parent,'import',short(node.start,node.end),node.start,node.end,{
+     spec:node.source.value,reexport:type!=='ImportDeclaration',
+     bindings:(node.specifiers||[]).map(s=>({local:s.local?.name,name:s.imported?.name||s.imported?.value||null,namespace:s.type==='ImportNamespaceSpecifier'}))
+    })
    }else if(type==='CallExpression'||type==='NewExpression'){
     next=add(parent,'call',short(node.callee.start,node.callee.end),node.start,node.end,{signature:short(node.start,node.end)})
    }else if(/^(ImportDeclaration|ReturnStatement|IfStatement|ForStatement|ThrowStatement|VariableDeclarator)$/.test(type)){
@@ -193,20 +200,26 @@ export function resolveImport(path,spec,files){
  else if(spec.startsWith('@/')){
   for(let i=parts.length;i>=0;i--){
    const prefix=parts.slice(0,i).join('/')
-   const config=files[(prefix?prefix+'/':'')+'vite.config.js']
+   const folder=prefix?prefix+'/':''
+   const config=['ts','mts','cts','js','mjs','cjs'].map(ext=>files[folder+'vite.config.'+ext]).find(v=>typeof v==='string')
    if(typeof config!=='string')continue
    const match=config.match(/^\s*['"]@['"]\s*:\s*path\.resolve\(\s*(?:import\.meta\.dirname|__dirname)((?:,\s*['"][\w./-]+['"])+)\s*\)/m)
    if(!match)return
+   const project=config.match(/^\s*root:\s*path\.resolve\(\s*(?:import\.meta\.dirname|__dirname),\s*['"]([\w/-]+)['"]\s*\)/m)
+   if(project&&!path.startsWith(folder+project[1]+'/'))return
    base=[prefix,...Array.from(match[1].matchAll(/['"]([\w./-]+)['"]/g),m=>m[1])].filter(Boolean).join('/')
    spec=spec.slice(2)
    break
   }
- }
+  if(spec.startsWith('@/'))return
+ }else return
  const stack=base?base.split('/'):[]
- for(const bit of spec.split('/'))if(bit==='..')stack.pop();else if(bit&&bit!=='.')stack.push(bit)
+ for(const bit of spec.split('/'))if(bit==='..'){if(!stack.length)return;stack.pop()}else if(bit&&bit!=='.')stack.push(bit)
  const prefix=stack.join('/')
- const endings=py?['.py','/__init__.py']:['','.js','.mjs','.cjs','.jsx','.ts','.tsx','/index.js','/index.ts','/index.tsx']
- return endings.map(e=>prefix+e).find(p=>Object.hasOwn(files,p))
+ const endings=py?['.py','/__init__.py']:['','.js','.mjs','.cjs','.jsx','.ts','.tsx','/index.js','/index.jsx','/index.mjs','/index.ts','/index.tsx']
+ const candidates=endings.map(e=>prefix+e)
+ if(!py&&prefix.endsWith(".js"))candidates.push(prefix.slice(0,-3)+".ts",prefix.slice(0,-3)+".tsx")
+ return candidates.find(p=>Object.hasOwn(files,p))
 }
 export function dependencies(root,files){
  const aliases=new Map(),refs=[]
@@ -216,7 +229,7 @@ export function dependencies(root,files){
   const line=text.slice(n.from,n.to)
   const py=root.path.endsWith('.py')
   const m=py?line.match(/^from\s+([\w.]+)\s+import\s+([\s\S]+)/):line.match(/^import\s+(.+?)\s+from\s+['"](.+?)['"]/s)
-  const spec=py?m?.[1]||line.match(/^import\s+([\w.]+)/)?.[1]:m?.[2]||line.match(/^import\s*['"]([^'"]+)['"]/)?.[1]
+  const spec=n.spec||(py?m?.[1]||line.match(/^import\s+([\w.]+)/)?.[1]:m?.[2]||line.match(/^import\s*['"]([^'"]+)['"]/)?.[1])
   if(!spec)continue
   delete n.target
   const path=resolveImport(root.path,spec,files)|| (py&&!spec.startsWith('.')&&!Object.hasOwn(files,root.path.replace(/[^/]+$/,'__init__.py'))?resolveImport(root.path,'.'+spec,files):undefined)
@@ -236,6 +249,11 @@ export function dependencies(root,files){
   if(!path)continue
   n.target=path
   refs.push(path)
+  if(n.reexport)continue
+  if(n.bindings){
+   for(const b of n.bindings)aliases.set(b.local,{path,name:b.name,namespace:b.namespace})
+   continue
+  }
   if(!m){aliases.set(line.split(/\s+as\s+/)[1]||spec,{path});continue}
   for(const part of m[py?2:1].replace(/[{}()]/g,'').split(',')){
    const [name,alias]=part.trim().split(/\s+as\s+/)
@@ -244,8 +262,9 @@ export function dependencies(root,files){
   }
  }
  for(const n of flatten(root)){
-  if(n.kind!=='call')continue
+  if(n.kind!=='call'&&n.kind!=='render')continue
   const parts=n.name.split('.'),ref=aliases.get(parts[0])
+  n.direct=!!ref&&(parts.length===1&&!ref.namespace||parts.length===2&&(ref.namespace||root.path.endsWith('.py')&&!ref.name))
   n.target=ref?.path||root.path
   n.symbol=ref?.name||parts.at(-1)
   delete n.callback

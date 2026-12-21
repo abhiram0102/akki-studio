@@ -20,7 +20,7 @@ async function read(source,id,path){
   if(file.size>8388608)throw Error('Preview limited to 8 MiB. Open this asset in Full Studio.')
   value=await file.arrayBuffer()
  }else{
-  const response=await fetch('/workspace/file',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify({id,path})})
+  const response=await fetch('/api/protected/folders/file',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Client':'1'},body:JSON.stringify({id,path})})
   if(!response.ok)throw Error('Preview unavailable. File protected, missing or larger than 8 MiB.')
   value=await response.arrayBuffer()
  }
@@ -46,6 +46,7 @@ export default function Workspace({source,close,full}){
  const [ready,opened]=useState(''),[selection,select]=useState({}),[tab,view]=useState('links')
  const worker=useRef(),editor=useRef(),current=useRef(),modified=useRef(false)
  const {path,line}=selection
+ const writable=!!source.root||source.writable&&isSource(path||'')
  const dirty=doc?.text!==doc?.saved
  modified.current=dirty
  function canLeave(){return !modified.current||confirm('Discard unsaved changes to the open file?')}
@@ -54,6 +55,22 @@ export default function Workspace({source,close,full}){
   if(p===path){jump(n);return}
   if(canLeave()){show(null);current.current=p;select({path:p,line:n})}
  }
+ function launch(){
+  if(!canLeave()||!listing.paths.length)return
+  if(!source.root&&listing.paths.length>3000){
+   const dir=path?.slice(0,path.lastIndexOf('/')+1)||''
+   const scope=window.prompt('Full Studio opens a source snapshot. Choose a folder prefix or enter * for every source (up to 100,000 files and 512 MiB).',dir||'*')
+   if(!scope)return
+   if(scope!=='*'){
+    const prefix=scope.replace(/\\/g,'/').replace(/\/+$/,'')+'/'
+    const subset=listing.paths.filter(p=>p.startsWith(prefix))
+    if(!subset.length){fail('No files under '+prefix);return}
+    full(subset,path,prefix)
+    return
+   }
+  }
+  full(listing.paths,path)
+ }
  function jump(n){
   const v=editor.current
   if(!v||!n||n>v.state.doc.lines)return
@@ -61,7 +78,7 @@ export default function Workspace({source,close,full}){
  }
  useEffect(()=>{
   const began=cycle?performance.now():source.began
-  const w=new Worker('/workspaceWorker.js?v=2')
+  const w=new Worker('/workspaceWorker.js?v=3')
   worker.current=w
   let initial=true
   w.onerror=()=>fail('Workspace worker stopped. Reload Studio to restart it.')
@@ -115,11 +132,19 @@ export default function Workspace({source,close,full}){
   if(saving)return
   setSaving(true)
   try{
-   const handle=await fileHandle(source.root,path)
-   if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('Write permission required.')
-   if(await read(source,listing.id,path)!==doc.saved)throw Error('Disk conflict. Download your draft before reloading.')
-   const writer=await handle.createWritable()
-   try{await writer.write(doc.text);await writer.close()}catch(e){await writer.abort().catch(()=>{});throw e}
+   if(source.root){
+    const handle=await fileHandle(source.root,path)
+    if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw Error('Write permission required.')
+    if(await read(source,listing.id,path)!==doc.saved)throw Error('Disk conflict. Download your draft before reloading.')
+    const writer=await handle.createWritable()
+    try{await writer.write(doc.text);await writer.close()}catch(e){await writer.abort().catch(()=>{});throw e}
+   }else{
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(doc.saved))
+    const before=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')
+    const res=await fetch('/api/protected/folders/save',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Client':'1'},
+     body:JSON.stringify({id:source.id,path,before,text:doc.text})})
+    if(!res.ok)throw Error((await res.json()).detail||'Save failed.')
+   }
    show(old=>old?.path===path?{...old,saved:doc.text}:old)
    fail('')
    worker.current.postMessage({type:'refresh'})
@@ -127,7 +152,7 @@ export default function Workspace({source,close,full}){
  }
  useEffect(()=>{
   function saveKey(event){
-   if(!source.root||!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='s')return
+   if(!writable||!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='s')return
    event.preventDefault()
    if(dirty&&!saving)save()
   }
@@ -145,11 +170,13 @@ export default function Workspace({source,close,full}){
   }
   return {links,symbols,incoming}
  },[graph])
+ const [excluded,onlyExcluded]=useState(false)
  const results=useMemo(()=>{
   const q=query.trim().toLowerCase()
-  if(!q)return listing.paths
-  return listing.paths.filter(p=>p.toLowerCase().includes(q)||lookup.symbols.get(p)?.some(([s])=>s.toLowerCase().includes(q)))
- },[listing,query,lookup])
+  const paths=excluded?(graph?.excluded||[]).map(([p])=>p):listing.paths
+  if(!q)return paths
+  return paths.filter(p=>p.toLowerCase().includes(q)||lookup.symbols.get(p)?.some(([s])=>s.toLowerCase().includes(q)))
+ },[listing,query,lookup,excluded,graph])
  const extensions=useMemo(()=>path?.endsWith('.py')?[python()]:path&&isSource(path)?[javascript({typescript:/tsx?$/.test(path),jsx:path.endsWith('x')})]:[],[path])
  const links=lookup.links.get(path)||[],incoming=lookup.incoming.get(path)||[]
  const [edgeLimit,expand]=useState(30)
@@ -164,17 +191,18 @@ export default function Workspace({source,close,full}){
    {graph&&<span>Graph {graph.time} · {graph.edges.toLocaleString()} links</span>}
    <button title="Check disk for changes" onClick={()=>worker.current.postMessage({type:'refresh'})}><RefreshCcw size={14}/> Refresh</button>
    {graph&&<button onClick={()=>{note('Rebuilding local index…');setGraph(null);rebuild(n=>n+1)}}>Rebuild</button>}
-   {full&&<button className="accent" onClick={()=>canLeave()&&full()}>Full Studio →</button>}
+   {full&&<button className="accent" disabled={!listing.paths.length} onClick={launch}>Full Studio →</button>}
   </header>
   <div className="wsGrid"><aside>
    <label><Search size={16}/><input type="search" placeholder="Files and symbols" value={query} onChange={e=>{search(e.target.value);more(80)}}/></label>
+   {(excluded||graph?.excluded?.length>0)&&<button onClick={()=>onlyExcluded(!excluded)}>{excluded?"Show all files":"Inspect index exclusions · "+graph.excluded.length}</button>}
    <h3>Files · {results.length.toLocaleString()}</h3>
    {results.slice(0,limit).map(p=><button key={p} title={p} aria-pressed={path===p} onClick={()=>visit(p)}>{p}</button>)}
    {results.length>limit&&<button onClick={()=>more(limit+100)}>Show more</button>}
   </aside>
   <article>
    <nav><FileCode2 size={16}/><strong title={path}>{path||'Select a file'}{dirty?' *':''}</strong>
-    {doc&&source.root&&<button disabled={!dirty||saving} onClick={save}>Save</button>}
+    {doc&&writable&&<button disabled={!dirty||saving} onClick={save}>Save</button>}
     {doc&&dirty&&<button onClick={()=>{
      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([doc.text]))
      a.download=path.split('/').pop();a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -183,10 +211,10 @@ export default function Workspace({source,close,full}){
    </nav>
    {problem&&<p role="alert">{problem}</p>}
    {doc?.path===path&&doc?<CM key={path} height="100%" theme={oneDark} extensions={extensions}
-    value={doc.text} editable={!!source.root&&!saving}
+    value={doc.text} editable={!!writable&&!saving}
     onCreateEditor={v=>{editor.current=v;jump(line);opened(prev=>prev||seconds(performance.now()-source.began))}}
     onChange={(text,update)=>{
-     if(!source.root||!update.docChanged||text===doc.text.replaceAll('\r\n','\n'))return
+     if(!writable||!update.docChanged||text===doc.text.replaceAll('\r\n','\n'))return
      show(prev=>({...prev,text:prev.saved.includes('\r\n')?text.replaceAll('\n','\r\n'):text}))
     }}/>:!problem&&<p>{path?'Loading source…':status}</p>}
   </article>
@@ -199,7 +227,7 @@ export default function Workspace({source,close,full}){
     <p>Static import candidates. Line numbers refer to the importing file.</p>
    </>:group('Definitions',lookup.symbols.get(path)||[],true)}
   </aside></div>
-  <footer role="status"><span>{status}</span>{graph&&<span>{graph.watch} · {graph.parsed} parsed · {graph.reused} reused · {graph.skipped} oversized · {graph.failed} unreadable</span>}
-  <span>{source.root?'Linked folder':'Local preview · read only'}</span></footer>
+  <footer role="status"><span>{status}</span>{graph&&<span>{graph.watch} · {graph.parsed} parsed · {graph.git} from Git · {graph.reused} reused · {graph.skipped} oversized · {graph.failed} unreadable</span>}
+  <span>{writable?'Linked folder · editable':'Read only'}</span></footer>
  </main>
 }
