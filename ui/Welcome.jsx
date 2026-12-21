@@ -1,3 +1,4 @@
+import {linkedFolders} from './projectIdentity.mjs'
 import React,{useState} from 'react'
 import {BookOpen,FolderOpen,FileArchive,ArrowUpRight,ArrowRight,FilePlus2,Workflow,History,GitBranch,X,ChevronRight,Network,CodeXml,Play,Download} from 'lucide-react'
 import Landscape from './Landscape.jsx'
@@ -9,8 +10,10 @@ export function Signature({home}){
  <b>AKKI <em>Studio</em></b></button>
 }
 
-export default function Welcome({dropFolder,openFolder,copyFolder,skip,setSkip,openFiles,sourceOnly,restrict,busy,message,saved,reopen,blank,explore,resume}){
+export default function Welcome({relink,dropFolder,openFolder,copyFolder,skip,setSkip,openFiles,sourceOnly,restrict,busy,message,saved,reopen,blank,explore,resume}){
  const [guide,show]=useState(false)
+ const [recent,setRecent]=useState([])
+ React.useEffect(()=>{linkedFolders().then(setRecent).catch(()=>{})},[])
  return <div className="welcomeStudio" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()}} onDrop={dropFolder}>
  <div className="vista">
  <Landscape/>
@@ -36,6 +39,8 @@ export default function Welcome({dropFolder,openFolder,copyFolder,skip,setSkip,o
  <div className="shelves">
  <div>
  <h2>Get started</h2>
+ {recent.map(({id,handle})=><button className="launch" key={id} disabled={busy} onClick={()=>relink(handle)}>
+  <i><FolderOpen/></i><div>{handle.name}<small>Reopen linked folder · local index</small></div><ChevronRight/></button>)}
  {resume&&<button className="launch" disabled={busy} onClick={resume}><i><ArrowRight/></i><div>Resume workspace<small>Return to the current draft</small></div><ChevronRight/></button>}
  <button className="launch" disabled={busy} onClick={blank}><i><FilePlus2/></i><div>New project<small>Start with an empty Python file</small></div><ChevronRight/></button>
  <button className="launch" disabled={busy} onClick={explore}><i><Workflow/></i><div>Explore Studio’s source<small>Follow the calls behind this app</small></div><ChevronRight/></button>

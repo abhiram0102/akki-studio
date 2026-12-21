@@ -1,0 +1,22 @@
+.fastWorkspace{height:100dvh;background:#0c1825;color:#e1e8f0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;font:14px 'DM Sans',sans-serif}
+.fastWorkspace :is(header,footer,nav,label){display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+.fastWorkspace header,.fastWorkspace footer{background:#122335;justify-content:space-between}
+.fastWorkspace :is(span,small,p){color:#9fb6c9;font-size:12px}
+.fastWorkspace button{cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #33475b;border-radius:7px;background:#14273a;color:inherit;font:inherit}
+.fastWorkspace button:disabled{opacity:.5}
+.fastWorkspace button:hover,.fastWorkspace button[aria-pressed=true]{background:#244356;color:#9ce2d6}
+.fastWorkspace button.accent{background:#f6d192;color:#172435}
+.wsGrid{display:grid;grid-template-columns:clamp(200px,21vw,350px) minmax(0,1fr) clamp(210px,22vw,380px);gap:1px;background:#2a3949}
+.wsGrid aside,.wsGrid article{min-width:0;min-height:0;overflow:auto;background:#0e1d2b}
+.wsGrid article{display:flex;flex-direction:column;background:#101b29}
+.wsGrid article>div{min-height:0;flex:1;overflow:hidden}
+.wsGrid article nav strong{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wsGrid :is(aside>button,section button){display:flex;width:100%;border:none;background:transparent;text-align:left;border-radius:0;padding:7px 15px;overflow-wrap:anywhere;font-size:13px;justify-content:space-between}
+.wsGrid h3{margin:14px 15px 8px;color:#97b9ca;font-size:11px;text-transform:uppercase;letter-spacing:.09em}
+.wsGrid label{margin:10px;background:#091522;border:1px solid #34475a;border-radius:8px;flex-wrap:nowrap}
+.wsGrid input{flex:1;min-width:0;color:white;background:transparent;border:0;font:inherit}
+.wsGrid p{margin:12px 15px;line-height:1.55}
+.wsGrid [role=alert]{color:#ffd099}
+.wsFocus{margin:22px 12px;padding:14px 10px;border:1px solid #64baa9;color:#a4eee1;border-radius:10px;text-align:center;overflow-wrap:anywhere;background:#153438}
+.wsFocus:before,.wsFocus:after{display:block;content:'↓';color:#75caba}
+@media(max-width:850px){.wsGrid{grid-template-columns:32% minmax(0,1fr);grid-template-rows:60% 40%}.wsGrid article{grid-area:1/2/3/3}.wsGrid aside:last-child{grid-area:2/1}.fastWorkspace header,.fastWorkspace footer{gap:6px;padding:7px;font-size:12px}}

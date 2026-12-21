@@ -8,6 +8,10 @@
 
 > **What works today** · Python supports source exploration, execution, replay and pytest. JavaScript and TypeScript support static exploration. Other text files open in the editor. No model or Studio account is required for local exploration and execution.
 
+## Open a large checkout
+
+Choose **Open folder** for a linked workspace with on-demand source loading, a persistent browser index and change detection. Use **Full Studio** for execution, tracing and Ask AI. For read-only exploration without Docker, build the app and run `python tools/workspace.py /path/to/project`. [See the setup, real browser benchmarks and limitations](docs/workspace.md).
+
 ## Can Studio repair a failing test?
 
 We ran Qwen4-35B-A3B-Fable-5-Q8_0 on ten small Python projects with seeded bugs. Each approach got one plan and one patch per project. A fix had to pass two visible tests and two held-out tests.

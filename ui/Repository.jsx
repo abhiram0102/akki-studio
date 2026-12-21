@@ -1,3 +1,4 @@
+import Workspace from './Workspace.jsx'
 import {newSpace,folderSpace} from './projectIdentity.mjs'
 import {studioSources} from './studioSources.mjs'
 import {openLocal,include,readGraph,persist,parseGraph,graphPath} from './localFolder.mjs'
@@ -90,6 +91,13 @@ function Binary({path,data}){
 }
 
 export default function Repository({initial,studioFiles,name,back,apply,visible}){
+ const [fast,setFast]=useState(()=>new URLSearchParams(location.search).get('workspace')==='local'?{began:performance.now()}:null)
+ async function browse(root){
+  if(dirty&&!confirm('Leave your current draft and open another folder?'))return
+  const began=performance.now()
+  const id=await folderSpace(root).catch(()=>newSpace())
+  setFast({root,name:root.name,id,began,skip,sourceOnly})
+ }
  const shelf=useShelf()
  const [session,setSession]=useState({mode:'Ask'})
  const [space,setSpace]=useState(newSpace)
@@ -263,7 +271,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  }
  useEffect(()=>{
   function saveKey(e){
-   if(!home&&!tracing&&visible!==false&&!busy&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+   if(!fast&&!home&&!tracing&&visible!==false&&!busy&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
     e.preventDefault()
     if(window.showDirectoryPicker)job(()=>saveLocal())
     else job(exportRepo)
@@ -283,14 +291,14 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   try{
    const root=await items[0].getAsFileSystemHandle()
    if(root?.kind!=='directory'){report('For individual files, choose Open ZIP or files.');return}
-   importFiles(null,'folder',root)
+   await browse(root)
   }catch{report('Folder access unavailable. Choose Open folder instead.')}
  }
  async function pickFolder(){
   if(!window.showDirectoryPicker)return folder.current.click()
   try{
    const root=await window.showDirectoryPicker({mode:'read'})
-   importFiles(null,'folder',root)
+   await browse(root)
   }catch(e){if(e.name!=='AbortError')report(e.message+' Use folder copy instead.')}
  }
  function importFiles(e,mode,directory=null){
@@ -433,10 +441,16 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   }
  }
  const compatible=Object.keys(files).length<=48&&Object.keys(files).every(k=>/^[a-zA-Z_]\w{0,60}\.(py|json|txt|csv|md|yaml|yml|xml|tsv|sql|toml|jsonl)$/.test(k)&&typeof files[k]==='string')&&Object.values(files).join('').length<=150000
+ if(fast)return <Workspace source={fast} close={()=>setFast(null)} full={fast.root?()=>{
+  setFast(null);importFiles(null,'folder',fast.root)
+ }:null}/>
  return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
  {requests&&<Requests inspect={row=>{setSession(s=>({...s,mode:'Repair',repairCapture:row}));capture(false);trace(false);talk(true);widen(false);isolate(false)}} index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
  {tracing&&<TraceView linked={!!folderLink} workspace={workspace} applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
- {home&&<Welcome dropFolder={dropFolder} openFolder={pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
+ {home&&<Welcome relink={root=>job(async()=>{
+  if(await root.requestPermission({mode:'read'})!=='granted')throw Error('Read permission required. Try Open folder.')
+  await browse(root)
+ })} dropFolder={dropFolder} openFolder={pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
  <header className="workspaceHead">
  <Signature home={()=>{report('');showHome(true)}}/>
  <input aria-label="Repository name" value={label} onChange={e=>title(e.target.value)}/>
