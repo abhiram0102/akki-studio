@@ -1,31 +1,56 @@
-import {validate,sourceEntry,raw,maxFiles} from './repository.mjs'
+import {validate,sourceEntry,raw,maxFiles,folderReader} from './repository.mjs'
 
 export const graphPath='.akki/studio-graph.json'
 const ignored=new Set(['node_modules','.venv','__pycache__','.next','.pytest_cache','dist','coverage','build','.worktrees','venv','.cache','target'])
+const packageStore=/(^|\/)(?:\.pnpm-store|\.local\/share\/pnpm\/store|\.yarn\/(?:cache|unplugged)|\.npm\/_cacache)(?:\/|$)/
+function skipDirectory(path,name,sourceOnly,skip){
+ return name.toLowerCase()==='.git'||((skip||sourceOnly)&&(ignored.has(name)||packageStore.test(path)))
+}
 export function include(path,sourceOnly,skip){
  const parts=path.split('/')
  if(path===graphPath||parts.some(p=>p.toLowerCase()==='.git'))return false
- if(skip&&parts.slice(0,-1).some(p=>ignored.has(p)))return false
+ if((skip||sourceOnly)&&(parts.slice(0,-1).some(p=>ignored.has(p))||packageStore.test(path)))return false
  return !sourceOnly||sourceEntry(path)
 }
-export async function scan(root,{sourceOnly,skip=true,report=()=>{}}={}){
- const list=[]
- let omitted=0
- async function walk(dir,prefix){
-  for await(const [name,handle] of dir.entries()){
-   const path=prefix+name
-   if(handle.kind==='directory'){
-    if(name.toLowerCase()==='.git'||((skip||sourceOnly)&&ignored.has(name))){omitted++;continue}
-    await walk(handle,path+'/')
-   }else if(include(path,sourceOnly,skip)){
-    if(list.length>=maxFiles)throw Error('Folder exceeds 100,000 included files. Choose a smaller source root.')
-    list.push({name,webkitRelativePath:root.name+'/'+path,handle})
-    if(list.length%250===0)report('Found '+list.length.toLocaleString()+' files')
-   }else omitted++
-  }
+export async function scan(root,{sourceOnly,skip=true,report=()=>{},onFile}={}){
+ const list=[],dirs=[[root,'']]
+ let omitted=0,failed
+ async function walk([dir,prefix]){
+  try{
+   for await(const [name,handle] of dir.entries()){
+    if(failed)return
+    const path=prefix+name
+    if(handle.kind==='directory'){
+     if(skipDirectory(path,name,sourceOnly,skip)){omitted++;continue}
+     dirs.push([handle,path+'/'])
+    }else if(include(path,sourceOnly,skip)){
+     if(list.length>=maxFiles)throw Error('Folder exceeds 100,000 included files. Choose a smaller source root.')
+     const item={name,webkitRelativePath:root.name+'/'+path,handle}
+     list.push(item)
+     if(list.length%250===0)report('Found '+list.length.toLocaleString()+' files')
+     if(onFile)await onFile(item)
+    }else omitted++
+   }
+  }catch(error){failed??=error}
  }
- await walk(root,'')
+ let cursor=0
+ while(cursor<dirs.length){
+  const batch=dirs.slice(cursor,cursor+8)
+  cursor+=batch.length
+  await Promise.all(batch.map(walk))
+  if(failed)throw failed
+ }
  return {list,omitted}
+}
+export async function openLocal(root,options={}){
+ const reader=folderReader(options.report)
+ try{
+  const result=await scan(root,{...options,onFile:reader.push})
+  return {...result,files:await reader.finish()}
+ }catch(error){
+  reader.cancel(error)
+  throw error
+ }
 }
 async function entry(root,path,create=false){
  const parts=validate(path).split('/')

@@ -9,9 +9,9 @@ export function Signature({home}){
  <b>AKKI <em>Studio</em></b></button>
 }
 
-export default function Welcome({openFolder,copyFolder,skip,setSkip,openFiles,sourceOnly,restrict,busy,message,saved,reopen,blank,explore,resume}){
+export default function Welcome({dropFolder,openFolder,copyFolder,skip,setSkip,openFiles,sourceOnly,restrict,busy,message,saved,reopen,blank,explore,resume}){
  const [guide,show]=useState(false)
- return <div className="welcomeStudio">
+ return <div className="welcomeStudio" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()}} onDrop={dropFolder}>
  <div className="vista">
  <Landscape/>
  <div className="rim">
@@ -27,7 +27,8 @@ export default function Welcome({openFolder,copyFolder,skip,setSkip,openFiles,so
  {window.showDirectoryPicker&&<button disabled={busy} onClick={copyFolder}>Folder copy</button>}
  <button disabled={busy} onClick={openFiles}><FileArchive/>Open ZIP or files</button>
  </div>
- <label><input type="checkbox" checked={skip} onChange={e=>setSkip(e.target.checked)}/>Skip dependencies and build folders</label>
+ {window.DataTransferItem?.prototype?.getAsFileSystemHandle&&<small>Large project? Drop its folder here or use Open folder to skip caches before scanning.</small>}
+ <label><input type="checkbox" checked={skip} onChange={e=>setSkip(e.target.checked)}/>Skip dependencies, package caches and build folders</label>
  <label title="Skip dependencies, build output and binary files on folder import"><input type="checkbox" checked={sourceOnly} onChange={e=>restrict(e.target.checked)}/>Source files only for folders</label>
  {message&&<div role="status">{message}</div>}
  </div>

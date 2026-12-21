@@ -1,6 +1,6 @@
 import {newSpace,folderSpace} from './projectIdentity.mjs'
 import {studioSources} from './studioSources.mjs'
-import {scan,include,readGraph,persist,parseGraph,graphPath} from './localFolder.mjs'
+import {openLocal,include,readGraph,persist,parseGraph,graphPath} from './localFolder.mjs'
 import {persistentMemory} from './team.mjs'
 import {javascript} from '@codemirror/lang-javascript'
 import {RepoAssistant} from './RepoAssistant.jsx'
@@ -20,7 +20,7 @@ import {python} from '@codemirror/lang-python'
 import {oneDark} from '@codemirror/theme-one-dark'
 import {createPatch} from 'diff'
 import {api,askModel} from './api.mjs'
-import {analyze,dependencies,flatten,pack,readRepo,startFile,sourceEntry,raw,decode,encodeProject,validate,moduleName,renamePlan} from './repository.mjs'
+import {indexBatches,analyze,dependencies,flatten,pack,readRepo,startFile,sourceEntry,raw,decode,encodeProject,validate,moduleName,renamePlan} from './repository.mjs'
 import './repository.css'
 
 const palette=syntaxHighlighting(HighlightStyle.define([
@@ -129,21 +129,28 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  async function warmIndex(incoming){
   const size=Object.keys(incoming).length
   if(size<40||!window.Worker)return
-  let worker
-  try{worker=new Worker('/indexWorker.js?v=1')}catch{return}
-  const next=new Map()
+  const next=new Map(),workers=[]
+  const batches=indexBatches(incoming,navigator.hardwareConcurrency)
+  const parsing=new Set(batches.flatMap(b=>b.paths))
+  for(const [path,data] of Object.entries(incoming)){
+   if(!parsing.has(path))next.set(path,{data,root:dependencies(analyze(path,data),incoming)})
+  }
   try{
-   await new Promise((resolve,reject)=>{
+   await Promise.all(batches.map(batch=>new Promise((resolve,reject)=>{
+    const worker=new Worker('/indexWorker.js?v=3')
+    workers.push(worker)
     worker.onerror=e=>reject(Error(e.message||'Index worker could not start'))
+    worker.onmessageerror=()=>reject(Error('Unreadable index batch'))
     worker.onmessage=({data})=>{
      for(const root of data.roots)next.set(root.path,{data:incoming[root.path],root})
      report('Indexed '+next.size+' of '+size+' files')
      if(data.done)resolve()
     }
-    worker.postMessage(Object.fromEntries(Object.entries(incoming).map(([path,v])=>[path,typeof v==='string'?v:new Uint8Array(0)])))
-   })
+    worker.postMessage(batch)
+   })))
    cache.current=next
-  }catch{report("Background indexing unavailable. Continuing locally.")}finally{worker.terminate()}
+  }catch{report('Background indexing unavailable. Continuing locally.')}
+  finally{for(const worker of workers)worker.terminate()}
  }
  const index=useMemo(()=>{
   const result=Object.create(null),next=new Map()
@@ -265,6 +272,20 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   window.addEventListener('keydown',saveKey)
   return ()=>window.removeEventListener('keydown',saveKey)
  })
+ async function dropFolder(event){
+  event.preventDefault()
+  if(busy)return
+  const items=Array.from(event.dataTransfer.items).filter(item=>item.kind==='file')
+  if(items.length!==1||!items[0].getAsFileSystemHandle){
+   report('Drop one project folder or choose Open folder.')
+   return
+  }
+  try{
+   const root=await items[0].getAsFileSystemHandle()
+   if(root?.kind!=='directory'){report('For individual files, choose Open ZIP or files.');return}
+   importFiles(null,'folder',root)
+  }catch{report('Folder access unavailable. Choose Open folder instead.')}
+ }
  async function pickFolder(){
   if(!window.showDirectoryPicker)return folder.current.click()
   try{
@@ -282,10 +303,12 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     if(list[0].size>134217728)throw Error('Maximum file size is 128 MiB.')
     commit({...files,[path]:decode(new Uint8Array(await list[0].arrayBuffer()))});return
    }
-   let local=null,omitted=0,warning=""
+   const began=performance.now()
+   let local=null,omitted=0,warning="",incoming
    if(directory){
     report('Scanning '+directory.name)
-    const result=await scan(directory,{sourceOnly,skip,report})
+    const result=await openLocal(directory,{sourceOnly,skip,report})
+    incoming=result.files
     list=result.list;omitted=result.omitted
     try{local=await readGraph(directory)}
     catch{warning=' / Cannot read .akki/studio-graph.json. Fix or move it before saving. Original preserved.'}
@@ -294,10 +317,10 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
     if(sidecar&&sidecar.size<=8388608)try{local={data:parseGraph(await sidecar.text())}}catch{warning=' / Invalid graph metadata ignored.'}
    }
    const entries=mode==='folder'&&!directory?list.filter(f=>include(f.webkitRelativePath.split('/').slice(1).join('/'),sourceOnly,skip)):list
-   let incoming
-   report('Reading '+entries.length+' files…')
-   try{incoming=await readRepo(entries,mode==='folder',report)}
-   catch(err){report(err.message+' Try Source only with Open folder.');throw err}
+   if(!incoming){
+    report('Reading '+entries.length+' files…')
+    incoming=await readRepo(entries,mode==='folder',report)
+   }
    report(Object.keys(incoming).length+' imported'+(entries.length<list.length?' · '+(list.length-entries.length)+' excluded by Source only':''))
    setFlow(false);level(true)
    let associations={}
@@ -320,11 +343,12 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    }else{
     const meta=local?.data
     const start=meta&&Object.hasOwn(incoming,meta.path)?meta.path:startFile(incoming)
+    const spaceReady=directory?folderSpace(directory).catch(()=>newSpace()):newSpace()
     if(mode==='folder')await warmIndex(incoming)
     const linked=directory?{root:directory,baseline:Object.assign(Object.create(null),incoming),graphBytes:local?.bytes}:null
-    const incomingSpace=directory?await folderSpace(directory).catch(()=>newSpace()):newSpace()
+    const incomingSpace=await spaceReady
     setSpace(incomingSpace);linkFolder(linked)
-    enter();report(keys.length+(keys.length===1?' file':' files')+' imported'+(omitted+list.length-entries.length?' / '+(omitted+list.length-entries.length)+' entries skipped':'')+(linked?' / Linked locally. Save to folder writes changes.':' / Browser copy')+warning);level(keys.length===1||keys.length>1200);commit(incoming,start);setSession({mode:'Ask'})
+    enter();report(keys.length+(keys.length===1?' file':' files')+' imported in '+((performance.now()-began)/1000).toFixed(1)+'s'+(omitted+list.length-entries.length?' / '+(omitted+list.length-entries.length)+' entries skipped':'')+(linked?' / Linked locally. Save to folder writes changes.':' / Browser copy')+warning);level(keys.length===1||keys.length>1200);commit(incoming,start);setSession({mode:'Ask'})
     title(mode==='folder'?list[0].webkitRelativePath.split('/')[0]:list[0].name.replace(/\.zip$/i,''))
     bind(associations);stash(null);arrange({});focus('');queue([]);basePath('');toggle(new Set());search('');filter(false)
     const opened=new Set()
@@ -412,7 +436,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
  {requests&&<Requests inspect={row=>{setSession(s=>({...s,mode:'Repair',repairCapture:row}));capture(false);trace(false);talk(true);widen(false);isolate(false)}} index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
  {tracing&&<TraceView linked={!!folderLink} workspace={workspace} applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
- {home&&<Welcome openFolder={pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
+ {home&&<Welcome dropFolder={dropFolder} openFolder={pickFolder} copyFolder={()=>folder.current.click()} skip={skip} setSkip={setSkip} openFiles={()=>upload.current.click()} sourceOnly={sourceOnly} restrict={restrict} busy={busy} message={busy?importNote||'Opening project…':importNote||shelf.notice} saved={shelf.saved} reopen={id=>job(()=>reopen(id))} blank={()=>launch(false)} explore={()=>launch(true)} resume={started?()=>showHome(false):null}/>}
  <header className="workspaceHead">
  <Signature home={()=>{report('');showHome(true)}}/>
  <input aria-label="Repository name" value={label} onChange={e=>title(e.target.value)}/>

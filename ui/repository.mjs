@@ -24,6 +24,42 @@ export function sourceEntry(p){
  return /\.(py|[cm]?[jt]sx?|css|html|vue|svelte|rs|go|java|c|h|cpp|cs|rb|php|sh|sql|toml|ya?ml|md)$/i.test(p)||/(^|\/)(Dockerfile|requirements\.txt|package\.json|tsconfig\.json)$/.test(p)
 }
 export const maxFiles=100000,maxBytes=512*1024*1024
+// A bounded set of reads can start before the directory walk finishes.
+// Reserve paths before starting I/O and retain only the first failure.
+export function folderReader(progress=()=>{},expected=0){
+ const files=Object.create(null),pending=new Set(),waiting=[]
+ let count=0,done=0,total=0,failure
+ async function read(item,path){
+  try{
+   const file=item.handle?await item.handle.getFile():item
+   if((total+=file.size)>maxBytes)throw Error('Local import exceeds 512 MiB. Filter dependencies or choose a subfolder.')
+   const bytes=new Uint8Array(await file.arrayBuffer())
+   if(failure)return
+   files[path]=decode(bytes)
+   if(++done%100===0)progress('Read '+done+(expected?' of '+expected:'')+' files')
+  }catch(e){failure??=Error(path+' / '+e.message)}
+ }
+ return {
+  async push(item){
+   while(pending.size>=16)await new Promise(resolve=>waiting.push(resolve))
+   if(failure)throw failure
+   const path=validate(item.webkitRelativePath?.replaceAll('\\','/').split('/').slice(1).join('/')||item.name)
+   if(++count>maxFiles)throw Error('Limit: 100,000 local files. Select a smaller root.')
+   if(Object.hasOwn(files,path))throw Error('Duplicate path: '+path)
+   files[path]=null
+   const task=read(item,path).finally(()=>{pending.delete(task);waiting.shift()?.()})
+   pending.add(task)
+  },
+  cancel(error){failure??=error},
+  async finish(){
+   await Promise.all(pending)
+   if(failure)throw failure
+   if(!count)throw Error('No included files. Check the folder filters.')
+   progress('Read '+done+' files')
+   return files
+  }
+ }
+}
 export async function readRepo(list,folder=false,progress=()=>{}){
  const result=Object.create(null)
  let total=0,count=0
@@ -35,26 +71,10 @@ export async function readRepo(list,folder=false,progress=()=>{}){
   return true
  }
  if(folder){
-  if(!list.length)throw Error('No included files. Check the folder filters.')
   if(list.length>maxFiles)throw Error('Limit: 100,000 local files. Select a smaller root.')
-  let cursor=0,done=0,cancelled=false
-  const paths=new Set()
-  async function lane(){
-   while(!cancelled&&cursor<list.length){
-    const item=list[cursor++]
-    const path=validate(item.webkitRelativePath?.replaceAll('\\','/').split('/').slice(1).join('/')||item.name)
-    if(paths.has(path))throw Error('Duplicate path: '+path)
-    paths.add(path)
-    try{
-     const file=item.handle?await item.handle.getFile():item
-     if((total+=file.size)>maxBytes)throw Error('Local import exceeds 512 MiB. Filter dependencies or choose a subfolder.')
-     result[path]=decode(new Uint8Array(await file.arrayBuffer()))
-    }catch(e){throw Error(path+' / '+e.message)}
-    if(++done%100===0||done===list.length)progress('Read '+done+' of '+list.length+' files')
-   }
-  }
-  try{await Promise.all(Array.from({length:Math.min(12,list.length)},lane))}finally{cancelled=true}
-  return result
+  const reader=folderReader(progress,list.length)
+  for(const item of list)await reader.push(item)
+  return reader.finish()
  }
  for(const file of list){
   const relative=file.webkitRelativePath?.replaceAll('\\','/')
@@ -73,6 +93,26 @@ export async function readRepo(list,folder=false,progress=()=>{}){
 }
 export const moduleName=path=>path.replace(/\/__init__\.py$/, '').replace(/\.py$/,'').replaceAll('/','.')
 export const codeFile=path=>/\.(py|[cm]?[jt]sx?)$/i.test(path)
+// Give each worker the path namespace for import resolution, but only its
+// own source text. Vite alias configuration is shared across shards.
+export function indexBatches(files,cores){
+ const paths=Object.keys(files)
+ const code=paths.filter(p=>codeFile(p)&&typeof files[p]==='string'&&files[p].length<=1500000)
+ if(!code.length)return []
+ const count=Math.min(4,Math.max(1,(cores||2)-1),Math.ceil(code.length/80))
+ const jobs=Array.from({length:count},()=>({paths:[],size:0}))
+ for(const path of code.sort((a,b)=>files[b].length-files[a].length)){
+  const job=jobs.reduce((a,b)=>a.size<=b.size?a:b)
+  job.paths.push(path)
+  job.size+=files[path].length+256
+ }
+ return jobs.map(job=>{
+  const sources=Object.create(null)
+  for(const path of paths)sources[path]=path.endsWith('vite.config.js')?files[path]:null
+  for(const path of job.paths)sources[path]=files[path]
+  return {paths:job.paths,files:sources}
+ })
+}
 export function analyze(path,text){
  const root={kind:'file',name:path.split('/').pop(),path,children:[],from:0,to:text.length,line:1}
  if(typeof text!=='string'){root.kind='binary';return root}

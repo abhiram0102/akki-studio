@@ -153,6 +153,8 @@ In **Wire branches**, connect selected functions into an acyclic graph. Each roo
 <details>
 <summary><strong>Editing and testing · How do I keep my work?</strong></summary>
 
+For a large checkout, **Open folder** or drop the folder on the home screen in a supported browser. Keep dependency skipping enabled to prune package stores before reading their contents. Folder copy uses the browser's directory listing and can spend time enumerating ignored files before Studio gets access. The import timer measures Studio's reading and indexing after selection, excluding picker time and final rendering. Run `node benchmarks/folder.mjs /path/to/project` to measure local reads, serial indexing and connection discovery separately from browser overhead.
+
 Choose **Open folder** for a checkout. Supported browsers link the selected directory. Edits stay in memory until **Save to folder** or **Ctrl/Cmd+S** in the editor. Approve write access when prompted. Reopen the same directory to restore the graph. Use **Folder copy** or **Export ZIP** when directory writing is unavailable.
 
 Opening, indexing and folder saving happen locally. Running code sends the execution root to the worker. AI features may send source excerpts and test output to your configured model. Review secrets before using these features.
