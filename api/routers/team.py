@@ -48,6 +48,7 @@ def stream(key,job,reply=None):
                         return
                     saved=prior.values["meter"]
                     budget.__init__(saved["seconds"],saved["calls"],saved["chars"])
+                    budget.base=job.memory_base
                     budget.usage=list(saved["usage"])
                     initial=Command(resume=reply.answer)
                 budget.memory=await asyncio.to_thread(knowledge.recall,job,str(key))
@@ -64,6 +65,7 @@ def stream(key,job,reply=None):
                 state=await graph.aget_state(cfg)
                 await asyncio.to_thread(knowledge.record_job,job,str(key),state.values)
                 result={k:state.values[k] for k in ("status","brief","answer","plan","verification","attempts","verdict") if state.values.get(k) or k=="attempts" and k in state.values}
+                result["sources"]=state.values.get("context",{}).get("spans",[])
                 result.update(run_id=str(key),checkpoint=state.config["configurable"]["checkpoint_id"],usage=budget.usage)
                 if state.interrupts:
                     yield frame("approval_required",pending=state.interrupts[0].value,**result)
@@ -90,3 +92,16 @@ async def start(job:TeamJob):
 @router.post("/{key}/resume")
 async def resume(key:UUID,reply:Reply):
     return stream(key,reply.job,reply)
+
+
+@router.get("/{key}/evidence")
+async def evidence_report(key: UUID):
+    """Expose completed Ask evidence without private prompts or workspace files."""
+    async with AsyncSqliteSaver.from_conn_string(DB) as saver:
+        checkpoint = await saver.aget(config(key))
+    values = checkpoint["channel_values"] if checkpoint else {}
+    if values.get("status") not in ("answered", "needs evidence"):
+        raise HTTPException(404, "Completed Ask run unavailable")
+    return {"status":values["status"], "answer":values["answer"],
+            "sources":values["context"].get("spans",[]),
+            "usage":values["meter"]["usage"]}

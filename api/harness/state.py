@@ -103,6 +103,7 @@ class HarnessState(TypedDict, total=False):
     retained_cases: dict[str, str]
     suspects: list[str]
     diagnosis: str
+    spans: list[dict]
     packed: str
     selected: list[str]
     plan: str

@@ -1,3 +1,4 @@
+import evidence from '../api/harness/evidence.py'
 import multifault from '../api/harness/multifault.py'
 import localization from '../api/harness/localization.py'
 import knowledge from '../api/harness/knowledge.py'
@@ -34,6 +35,7 @@ export const studioSources=Object.freeze({
   'routers/provider.py':provider,
   'routers/team.py':team,
   'harness/agents.py':agents,
+  'harness/evidence.py':evidence,
   'harness/graph.py':graph,
   'harness/investigation.py':investigation,
   'harness/nodes.py':nodes,

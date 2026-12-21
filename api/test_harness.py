@@ -32,7 +32,7 @@ class HarnessTest(unittest.TestCase):
         self.addCleanup(self.provider.stop)
 
     async def answer(self, question):
-        value = "Enforce the title length limit"
+        value = "Enforce the title length limit (titles.py:2)"
         if question.action:
             value = json.dumps({"edits":[{"path":"titles.py","before":"250","after":self.edits.pop(0)}]})
         return {"model":"test-fixture","answer":value}

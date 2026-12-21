@@ -173,6 +173,8 @@ Review exported files before merging them into your checkout. [See import, execu
 
 ## Ask AI
 
+**Inspect the evidence behind an answer.** Expand Source evidence to see the file ranges and snapshot hashes. Four Qwen Ask comparisons used 3,860 total tokens versus 14,844 previously. Three cases informed development and one was held out. [See the evidence rules, limits and replay commands](docs/graph-evidence.md).
+
 Open **New project → Ask AI** to start from an idea, or select a symbol in a repository.
 
 | LangGraph mode | What the model can do | Your controls |

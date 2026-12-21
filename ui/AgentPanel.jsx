@@ -148,6 +148,8 @@ function DevelopmentPanel({workspace,files,index,graph,symbol}){
    {result&&!active&&<button onClick={()=>update({mode:session.input.mode})}>Return to {session.input.mode} result</button>}
    {active&&!busy&&<>
     <p role="status">{pending?'Waiting for review':result.status} · {result.usage.length} model calls · {result.usage.reduce((n,c)=>n+c.chars,0).toLocaleString()} input chars</p>
+    <Evidence result={result}/>
+    {result.answer&&<a href={'?evidence='+result.run_id} target="_blank" rel="noreferrer">Open local evidence report</a>}
     <details><summary>Task brief</summary><pre>{JSON.stringify(result.brief,null,2)}</pre></details>
     {result.answer&&<pre className="aiAnswer">{result.answer}</pre>}
     {result.plan&&<><p>{result.plan.approach}</p>{result.plan.files.map(f=><details key={f.path}><summary>{f.path} · {f.owner}</summary><p>{f.purpose}</p><small>{f.needs.join(', ')}</small></details>)}
@@ -175,4 +177,32 @@ function DevelopmentPanel({workspace,files,index,graph,symbol}){
    {!busy&&session.thread&&<button onClick={clear}>Discard run and delete checkpoints</button>}
   </div>
  </div>
+}
+
+function Evidence({result}){
+ return <>
+    {result.usage.length>0&&result.usage.every(c=>Number.isInteger(c.tokens)&&Number.isInteger(c.completion_tokens))&&
+     <small>{result.usage.reduce((n,c)=>n+c.tokens,0).toLocaleString()} input tokens · {result.usage.reduce((n,c)=>n+c.completion_tokens,0).toLocaleString()} output tokens</small>}
+    {!!result.sources?.length&&<details open><summary>Source evidence · {result.sources.length} ranges</summary>
+     {result.sources.map(s=><p key={s.path+':'+s.start}><code>{s.path}:{s.start}–{s.end}</code> {s.symbol} · {s.reason}{s.partial?' · partial':''} · <small title={s.sha256}>{s.sha256.slice(0,10)}</small></p>)}
+     <small>Static source at request time. Call candidates are unverified.</small></details>}
+ </>
+}
+
+export function EvidenceReport({id}){
+ const [result,setResult]=useState(null),[error,setError]=useState('')
+ useEffect(()=>{
+  if(!/^[a-f0-9-]{36}$/i.test(id)){setError('Invalid run identifier.');return}
+  api('team/'+id+'/evidence','GET').then(setResult).catch(e=>setError(e.message))
+ },[id])
+ return <div className="repairReport"><main>
+  <a href="./">← Studio</a>
+  <h1>Ask AI · Evidence report</h1>
+  {error?<p role="alert">{error}</p>:!result?<p>Loading checkpoint…</p>:<>
+   <p>{result.usage.at(-1)?.model} · {result.status}</p>
+   <pre>{result.answer}</pre>
+   <Evidence result={result}/>
+   {result.usage.map((c,i)=><p key={i}>{c.agent} · {c.tokens??'—'} input · {c.completion_tokens??'—'} output</p>)}
+  </>}
+ </main></div>
 }

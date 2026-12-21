@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .agents import (agent, intake_agent, verifier_agent, critic_agent, patch_agent,
                      parse, PROMPT_LIMIT)
 from .investigation import investigate
+from .evidence import check_answer
 from .state import Job
 from .tools import test_file
 
@@ -127,6 +128,7 @@ def difference(files,changes):
 
 def supervisor(job,budget,emit,saver):
     graph=StateGraph(State)
+    budget.base = job.memory_base
     overview=f"{job.mode} · {job.stack} · focus {job.focus} · {len(job.files)} files\n"+"\n".join(job.files)[:2400]
 
     def meter():
@@ -170,11 +172,19 @@ def supervisor(job,budget,emit,saver):
 
     async def consult(s):
         async def explain(d):
-            text=await budget.infer("analyst","Answer the current user request directly. Ground code claims in paths and functions, separate observed behavior from inference, identify missing evidence.\n"+d["goal"]+"\n"+d["source"],False)
-            return {"answer":text}
-        result=await agent("analyst",explain,["selected source","prior answers"],budget,emit)(
-            s["brief"]["goal"],{"goal":objective(s)+"\nPrior turns: "+job.history,"source":s["context"]["excerpt"][:11500]})
-        return {**result,"status":"answered"}
+            spans = s["context"].get("spans", [])
+            prompt = ("Answer directly. Cite path:line using the number before | on the exact implementation or return line. "
+                      "No tools or tests ran. Label inference. If evidence is missing start with Unknown.\n"
+                      + d["goal"] + "\n" + d["source"])
+            text = await budget.infer("analyst",prompt,False,paths=s["context"]["paths"])
+            issue = check_answer(text, spans)
+            if issue:
+                return {"answer":"Withheld · "+issue,"status":"needs evidence"}
+            return {"answer":text,"status":"answered"}
+        result = await agent("analyst",explain,["selected source","prior answers"],budget,emit)(
+            s["brief"]["goal"],{"goal":s["request"]+"\n"+"\n".join(s["answers"])+"\nPrior turns: "+job.history,
+                                "source":s["context"]["excerpt"]})
+        return {**result,"meter":meter()}
 
     async def design(s):
         async def plan(d):
@@ -184,7 +194,7 @@ def supervisor(job,budget,emit,saver):
                 +job.profiles.get("architect","")[:1200]+overview+"\n"+d["goal"]+"\n"+d["source"])
             for retry in range(2):
                 try:
-                    raw=await budget.infer("planner",prompt)
+                    raw=await budget.infer("planner",prompt,paths=s["context"]["paths"])
                     question=clarification(raw)
                     if question:
                         return {"question":question}
@@ -227,8 +237,12 @@ def supervisor(job,budget,emit,saver):
             correction=""
             for attempt in range(3):
                 boundary="\nWrite only "+path+". "+("Only tests." if role=="tests" else "Production module only. Do not include tests or other files. Preserve unrelated code.")
-                prompt=prefix+str(d["deps"])[:max(0,PROMPT_LIMIT-len(prefix)-len(boundary)-800)]+correction+boundary
-                raw=await budget.infer(role,prompt,False)
+                # Keep the complete original and every declared contract. Never silently
+                # cut a dependency mid-expression or omit later dependencies.
+                prompt=prefix+str(d["deps"])+correction+boundary
+                if len(prompt)+80 > PROMPT_LIMIT:
+                    raise ValueError("Declared dependencies exceed model capacity for "+path)
+                raw=await budget.infer(role,prompt,False,paths=[path,*deps])
                 if question:=clarification(raw):
                     return {"question":question}
                 body=re.sub(r"^\x60{3}\w*\n|\n\x60{3}$","",raw.strip())+"\n"

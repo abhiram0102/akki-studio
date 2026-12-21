@@ -4,7 +4,7 @@ import re
 from langgraph.types import interrupt
 from .state import Patch
 from . import multifault
-from .knowledge import context
+from .evidence import check_answer, govern, retrieve
 from .slices import flow_slice, symbol_slice
 from .localization import brief, differential, rank, rerank, trace_rank
 from .tools import test_file, apply_patch, combined_diff, digest, get_subgraph, run_trace_sandboxed
@@ -78,8 +78,11 @@ def nodes_for(job, usage=None):
         if compact(s) and peak and len(job.files[top].encode()) > budget // 2:
             failing = {k:v for k,v in cases.items() if v != "passed"}
             packet = flow_slice(job, top, peak[1], dict(list(failing.items())[:2]), budget)
+        if job.mode == "explain":
+            lookup = retrieve(job,s["suspects"],s["hops"],budget)
+            packet = lookup["paths"], lookup["excerpt"]
         paths, text = packet or get_subgraph(job, s["suspects"], s["hops"], budget)
-        return {"selected":paths,"packed":text,"tokens_used":len(text.encode()),
+        return {"spans":lookup["spans"] if job.mode == "explain" else [],"selected":paths,"packed":text,"tokens_used":len(text.encode()),
                 "stop":"" if paths else "No eligible source fits the context budget"}
 
     async def ask(s, instruction, action=False):
@@ -106,16 +109,17 @@ def nodes_for(job, usage=None):
                 "Observed request: "+json.dumps(evidence)[:700],
                 "Runtime frames: "+json.dumps((s["evidence"].get("frames",[])+s["baseline"].get("frames",[]))[:10])[:900],
                 "Baseline: "+s["baseline"].get("tail","")[-1200:],s["packed"],instruction,"/no_think"])
-        history=context(s.get("recalled"),"repair",PROMPT_LIMIT-len(prompt)-1)
-        if history:
-            prompt=history+"\n"+prompt
+        prompt, _ = govern(prompt,s.get("recalled"),"repair",PROMPT_LIMIT,s["selected"],job.memory_base)
         result = await complete(Question(goal=prompt,action=action))
         if usage is not None:
             usage.append({k:result.get(k) for k in ("model","prompt_tokens","completion_tokens")})
         return result["model"],result["answer"].strip()
 
     async def generate_answer(s):
-        model, answer = await ask(s, "Explain the flow. Cite paths and symbols. Separate observed calls from inference and identify missing evidence.")
+        model, answer = await ask(s, "Explain the flow. Cite exact path:line and symbols. Start with Unknown if evidence is missing. Separate observed calls from inference and identify missing evidence.")
+        issue = check_answer(answer,s.get("spans",[]))
+        if issue:
+            return {"model":model,"answer":"Withheld · "+issue,"final_status":"needs evidence"}
         return {"model":model,"answer":answer,"final_status":"explained"}
 
     async def plan_fix(s):
