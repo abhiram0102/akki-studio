@@ -1,3 +1,4 @@
+import {RequestPath} from './RequestPath.jsx'
 import React,{useState,useEffect} from 'react'
 import Flow,{Background,Controls,MarkerType} from 'reactflow'
 import {applyNodeChanges} from 'reactflow'
@@ -24,19 +25,40 @@ export function useShelf(){
  return {saved,notice,save,read,say}
 }
 
-export function Requests({close,index:files,visit,inspect}){
+export function Requests({close,index:files,source,visit,inspect}){
  const [rows,update]=useState([]),[index,choose]=useState(0),[running,set]=useState(false)
  const [nodes,move]=useState([])
+ const [origin,host]=useState('http://localhost'),[detail,expand]=useState(true),[error,warn]=useState('')
+ const remote=React.useRef(null)
  const row=rows[index]
+ function accept(data){
+  if(!data||!['id','caller','method','page'].every(k=>typeof data[k]==='string')||
+    !['handler','route'].every(k=>data[k]==null||typeof data[k]==='string')||
+    !['status','elapsed','server'].every(k=>data[k]==null||Number.isFinite(data[k]))||
+    data.report&&(!Array.isArray(data.report.events)||data.report.events.length>2000||
+     data.report.events.some(e=>!e||!['file','name','kind','module','info'].every(k=>typeof e[k]==='string')||!Number.isFinite(e.ms)||!Number.isInteger(e.line))||
+     !['elapsed','size','chunks'].every(k=>data.report[k]==null||Number.isFinite(data.report[k]))))return warn('Invalid request report')
+  update(old=>[data,...old.filter(r=>r.id!==data.id)].slice(0,80))
+  choose(0);warn('')
+ }
+ function connect(){
+  if(!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))return warn('Use a local HTTP origin without a trailing slash.')
+  const win=window.open(origin+'/studio/recorder.html#'+location.origin,'_blank')
+  remote.current={win,origin}
+  warn(win?'':'Use the recorder in a separate tab and paste a report.')
+ }
+ useEffect(()=>{
+  function receive(e){
+   if(e.source&&e.source===remote.current?.win&&e.origin===remote.current.origin&&e.data?.type==='studio-request')accept(e.data.row)
+  }
+  addEventListener('message',receive)
+  return ()=>removeEventListener('message',receive)
+ },[])
  useEffect(()=>{
   const channel=new BroadcastChannel('akki-studio-requests-v1')
   channel.onmessage=({data})=>{
    if(!running||!data?.id||typeof data.method!=='string')return
-   if(data.report){
-    if(Array.isArray(data.report.events))update(old=>old.map(r=>r.id===data.id?data:r))
-    return
-   }
-   update(old=>[data,...old].slice(0,80));choose(0)
+   accept(data)
   }
   const timer=setTimeout(()=>set(false),600000)
   if(running)localStorage.setItem('studio.traceUntil',String(Date.now()+600000))
@@ -50,24 +72,13 @@ export function Requests({close,index:files,visit,inspect}){
  return <div className="shade"><div className="requestPanel">
  <nav><b>App requests</b>{row&&inspect&&<button onClick={()=>inspect(row)}>Inspect in Repair</button>}<button className="primary" onClick={()=>set(!running)}>{running?'Stop capture':'Start capture'}</button>
  <a href="/" target="_blank" rel="noreferrer">Open app ↗</a><button onClick={close}>Close</button></nav>
- <p>Capture same-origin API timing and opt-in server types for ten minutes. Use the app in another tab. Bodies, query strings and credentials are excluded.</p>
+ <nav><input aria-label="Local app origin" value={origin} onChange={e=>host(e.target.value)}/><button onClick={connect}>Connect local app</button>
+ <button onClick={()=>{try{const value=prompt('Paste a recorder report');if(value)accept(JSON.parse(value))}catch{warn('Invalid JSON')}}}>Import report</button>
+ {row&&<button onClick={()=>expand(!detail)}>{detail?'Timing diagram':'Data flow'}</button>}</nav>
+ <p>{error||'Start capture for this origin or connect an instrumented local app. Reports exclude payload values.'}</p>
  <section><article className="requestList">{rows.map((r,i)=><button key={r.id} className={index===i?'tab':''} onClick={()=>choose(i)}>{r.status} · {r.method} {r.route||'Unmatched'}</button>)}</article>
- <article>{row?<><div className="canvas"><Flow key={row.id} nodes={nodes} edges={nodes.slice(1).map((n,i)=>({id:n.id,source:String(i),target:n.id,animated:true,markerEnd:{type:MarkerType.ArrowClosed}}))} onNodesChange={c=>move(prev=>applyNodeChanges(c,prev))} fitView nodesConnectable={false}><Background/><Controls/></Flow></div>
- {row.report&&<div className="runtimeEvents">
- <strong>{row.report.done?row.report.complete?'Complete':'Interrupted':'Streaming'} · {row.report.size} bytes · {row.report.chunks} chunks · {row.report.elapsed??'…'} ms {row.report.limited?' · event limit reached':''}</strong>
- {row.report.events.map((ev,i)=>{
- const paths=Object.keys(files||{}).filter(p=>p===ev.file||p.endsWith('/'+ev.file))
- const exact=paths.filter(p=>('/'+p).endsWith('/'+ev.module?.replaceAll('.','/')+'.py'))
- const path=exact.length===1?exact[0]:paths.length===1?paths[0]:null
- return <button key={i} disabled={!path} onClick={()=>{
- const root=files[path]
- const find=n=>n.children.flatMap(c=>[c,...find(c)])
- const matches=find(root).filter(n=>n.kind==='function'&&n.name===ev.name)
- const target=matches.length===1?matches[0]:matches.filter(n=>n.line<=ev.line+1).sort((a,b)=>b.line-a.line)[0]
- close();visit(target||root,false)
- }}>{ev.ms} ms · {ev.kind} · {ev.file}:{ev.line} · {ev.name} {ev.info}</button>
- })}
- </div>}
+ <article>{row?<>{detail?<RequestPath row={row} files={source} index={files} visit={n=>{close();visit(n,false)}}/>:<div className="canvas"><Flow key={row.id} nodes={nodes} edges={nodes.slice(1).map((n,i)=>({id:n.id,source:String(i),target:n.id,animated:true,markerEnd:{type:MarkerType.ArrowClosed}}))} onNodesChange={c=>move(prev=>applyNodeChanges(c,prev))} fitView nodesConnectable={false}><Background/><Controls/></Flow></div>
+}
  <footer>{row.handler} · {row.id}</footer></>:<p>{running?'Waiting for an API request…':'Start capture, then open the app.'}</p>}</article></section>
  </div></div>
 }

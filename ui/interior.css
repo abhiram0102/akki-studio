@@ -174,3 +174,13 @@
 .repo .archList .archArrow{font-size:22px;color:#f6d192}
 .repo .archList .archExpand{font-size:12px;color:#9dbdd8;margin-top:6px}
 .repo .archEvidence input{display:block;width:100%;margin:6px 0}
+
+.repo .routeMap{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:12px;background:#0a1625}
+.repo .routeMap>small{color:#aec7df}
+.repo .routeMap select{width:100%;min-height:34px;background:#162c43;color:#e2ecfc;border:1px solid #37526b;border-radius:7px}
+.repo .routeSteps{display:grid;gap:16px;padding:6px 5% 18px}
+.repo .routeSteps button{position:relative;display:grid;gap:4px;justify-content:start;text-align:left;padding:10px 14px;background:linear-gradient(105deg,#18364a,#101e32);border:1px solid #31546c;white-space:normal;height:auto;overflow-wrap:anywhere}
+.repo .routeSteps button+button:before{content:'↓';color:#7ed9c2;position:absolute;top:-19px;left:50%}
+.repo .routeSteps code{color:#9caed0;font-size:11px}
+.repo .routeSteps small{color:#88e5cf;text-transform:uppercase;letter-spacing:1px;font-size:10px}
+.repo .routeSteps button:hover{border-color:#edca93}

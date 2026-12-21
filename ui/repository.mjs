@@ -21,7 +21,7 @@ export function startFile(files){
 }
 export function sourceEntry(p){
  if(/(^|\/)(\.git|\.venv|venv|node_modules|__pycache__|\.next|\.pytest_cache|dist|build|coverage|\.worktrees)(\/|$)/.test(p))return false
- return /\.(py|[cm]?[jt]sx?|css|html|vue|svelte|rs|go|java|c|h|cpp|cs|rb|php|sh|sql|toml|ya?ml|md)$/i.test(p)||/(^|\/)(Dockerfile|requirements\.txt|package\.json|tsconfig\.json)$/.test(p)
+ return /\.(py|[cm]?[jt]sx?|css|html|vue|svelte|rs|go|java|c|h|cpp|cs|rb|php|sh|sql|toml|ya?ml|md)$/i.test(p)||/(^|\/)(Dockerfile(?:\.[\w-]+)?|requirements\.txt|package\.json|tsconfig\.json)$/.test(p)
 }
 export const maxFiles=100000,maxBytes=512*1024*1024
 // A bounded set of reads can start before the directory walk finishes.
@@ -108,7 +108,7 @@ export function indexBatches(files,cores){
  }
  return jobs.map(job=>{
   const sources=Object.create(null)
-  for(const path of paths)sources[path]=/(?:^|\/)vite\.config\.[cm]?[jt]s$/.test(path)?files[path]:null
+  for(const path of paths)sources[path]=/(?:^|\/)(?:vite\.config\.[cm]?[jt]s|tsconfig\.json)$/.test(path)?files[path]:null
   for(const path of job.paths)sources[path]=files[path]
   return {paths:job.paths,files:sources}
  })
@@ -201,6 +201,16 @@ export function resolveImport(path,spec,files){
   for(let i=parts.length;i>=0;i--){
    const prefix=parts.slice(0,i).join('/')
    const folder=prefix?prefix+'/':''
+   const ts=files[folder+'tsconfig.json']
+   if(typeof ts==='string'){
+    try{
+     const opts=JSON.parse(ts).compilerOptions,targets=opts?.paths?.['@/*']
+     if(Array.isArray(targets)&&targets.length===1&&typeof targets[0]==='string'&&targets[0].endsWith('/*')){
+      const rel=[opts.baseUrl,targets[0].slice(0,-1),spec.slice(2)].filter(Boolean).join('/')
+      if(!rel.startsWith('/'))return resolveImport(folder+'tsconfig.json','./'+rel,files)
+     }
+    }catch{/* JSONC and inherited paths need a full TypeScript resolver. */}
+   }
    const config=['ts','mts','cts','js','mjs','cjs'].map(ext=>files[folder+'vite.config.'+ext]).find(v=>typeof v==='string')
    if(typeof config!=='string')continue
    const match=config.match(/^\s*['"]@['"]\s*:\s*path\.resolve\(\s*(?:import\.meta\.dirname|__dirname)((?:,\s*['"][\w./-]+['"])+)\s*\)/m)

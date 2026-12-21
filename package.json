@@ -4,7 +4,7 @@
   "type": "module",
   "imports": {"#profiles":{"browser":"./ui/profiles.browser.mjs","default":"./ui/profiles.node.mjs"}},
   "scripts": {
-    "build": "esbuild ui/main.jsx ui/indexWorker.mjs ui/workspaceWorker.mjs --bundle --loader:.woff=file --loader:.woff2=file --loader:.py=text --loader:.md=text --minify --outdir=dist && node -e \"require('node:fs').copyFileSync('ui/index.html','dist/index.html')\"",
+    "build": "esbuild ui/main.jsx ui/indexWorker.mjs ui/workspaceWorker.mjs --bundle --loader:.woff=file --loader:.woff2=file --loader:.py=text --loader:.md=text --minify --outdir=dist && node -e \"for(const name of ['index.html','recorder.html','requests.js'])require('node:fs').copyFileSync('ui/'+name,'dist/'+name)\"",
     "test": "node --test ui/repository.test.mjs ui/trace.test.mjs ui/storage.test.mjs ui/localFolder.test.mjs ui/harness.test.mjs ui/workspaceGraph.test.mjs"
   },
   "dependencies": {

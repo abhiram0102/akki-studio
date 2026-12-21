@@ -135,3 +135,47 @@ test('HTML entries resolve explicit local assets with source lines',()=>{
   ['client/src/main.jsx',2],['client/public/browser/launch.js',3],['client/public/browser/style.css',1]
  ])
 })
+
+import {entryPath} from './projectRelations.mjs'
+import {leads} from './relationReview.mjs'
+
+function referenceRows(files){
+ const index=Object.fromEntries(Object.keys(files).map(p=>[p,dependencies(analyze(p,files[p]),files)]))
+ return connections(files,index)
+}
+
+test('separate literal documentation, suffixes, compose, npm and runtime dependencies',()=>{
+ const files={
+  'docs/notes.md':'[tool](../tools/check.js)\nnode "$ROOT/tools/check.js"\n[missing](./other.js)',
+  'tools/check.js':'','package.json':'{\n"scripts": {\n"test": "node tools/check.js"\n}\n}',
+  'compose.yml':'services:\n  worker:\n    build:\n      context: ./tools\n      dockerfile: Dockerfile.worker',
+  'tools/Dockerfile.worker':'COPY check.js /app/check.js'
+ }
+ const rows=referenceRows(files)
+ assert.deepEqual(rows.map(r=>r.type),['documentation','path suffix','script reference','build','copy'])
+ assert.equal(rows[3].to,'tools/Dockerfile.worker')
+ assert.deepEqual(entryPath(rows,'tools/check.js'),[])
+})
+
+test('find an entry path through dynamic imports, TS aliases and a forwarded HTTP method',()=>{
+ const files={
+  'index.html':'<script src="/main.js"></script>',
+  'main.js':"import('./page.js?v=2')",
+  'page.js':"import {api} from '@/client'; api.get('/profile')",
+  'tsconfig.json':JSON.stringify({compilerOptions:{paths:{'@/*':['./lib/*']}}}),
+  'lib/client.ts':'class ApiClient {get(endpoint){return this.request(endpoint,{method:"GET"})} request(url,options){return fetch(url,options)}} export const api = new ApiClient()',
+  'backend.py':'@app.get("/profile")\ndef profile(): pass'
+ }
+ const rows=referenceRows(files)
+ assert.deepEqual(entryPath(rows,'page.js').map(r=>r.to),['main.js','page.js'])
+ assert.equal(rows.find(r=>r.type==='route match').detail,'GET /profile')
+ files['lib/client.ts']=files['lib/client.ts'].replace('GET','POST')
+ assert.equal(referenceRows(files).some(r=>r.type==='route match'),false)
+})
+
+test('review only names that exist with unique targets, independent of graph edges',()=>{
+ const files={'docs/plan.md':'# Plan\nMaybe wire cache.py and user.py','a/cache.py':'','b/cache.py':'','app/user.py':''}
+ const rows=leads(files,new Set(Object.keys(files)))
+ assert.deepEqual(rows.map(r=>[r.source,r.target,r.line]),[['docs/plan.md','app/user.py',2]])
+ assert.equal(referenceRows(files).length,0)
+})

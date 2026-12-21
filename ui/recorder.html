@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Studio · Local request recorder</title>
+<style>body{background:#0c1928;color:#d8e6f7;font:16px/1.6 system-ui;max-width:750px;margin:6vh auto;padding:18px}button,a{background:#89e3d1;color:#13273a;padding:10px;border:none;font:inherit;border-radius:8px;cursor:pointer}a{background:#ffc877}li{padding:10px}input,textarea{background:#162c41;color:white;padding:10px;border:1px solid #436789;border-radius:6px;font:inherit}textarea{width:95%}small{color:#8fe3cf}</style>
+<h1>Local request recorder</h1>
+<p id="notice"></p><p>Capture up to ten minutes of same-origin API calls. Includes route templates, source names, argument types and timings. Excludes request bodies, response values, query strings and credentials.</p>
+<button id="capture">Start recording</button> <a href="/" target="_blank" rel="noopener">Open app ↗</a>
+<ol></ol><textarea readonly placeholder="Select a recorded request to export to Studio"></textarea>
+<script>
+const notice=document.querySelector('#notice'),button=document.querySelector('button'),list=document.querySelector('ol'),out=document.querySelector('textarea')
+const target=location.hash.slice(1)
+const local=/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+const peer=window.opener&&local.test(target)?window.opener:null
+const channel=new BroadcastChannel('akki-studio-requests-v1')
+let recording=false,timer,until
+if(window!==top||!local.test(location.origin)){
+ button.disabled=true
+ notice.textContent='Open this page directly on a loopback address.'
+}else notice.textContent=peer?'Live destination '+target:'Manual export · paste a selected report into Studio Requests.'
+function stop(){
+ recording=false
+ clearTimeout(timer)
+ if(localStorage.getItem('studio.traceUntil')===until)localStorage.removeItem('studio.traceUntil')
+ button.textContent='Start recording'
+}
+button.onclick=()=>{
+ if(recording)return stop()
+ until=String(Date.now()+600000)
+ localStorage.setItem('studio.traceUntil',until)
+ recording=true
+ timer=setTimeout(stop,600000)
+ button.textContent='Stop recording'
+}
+addEventListener('pagehide',stop)
+const rows=new Map()
+channel.onmessage=({data})=>{
+ if(!recording||!data?.id||!data.method||Date.now()>Number(until))return
+ if(peer)peer.postMessage({type:'studio-request',row:data},target)
+ let item=rows.get(data.id)
+ if(!item){
+  item=document.createElement('li')
+  const select=document.createElement('button')
+  item.append(select);list.prepend(item);rows.set(data.id,item)
+  if(rows.size>80){list.lastChild.remove();rows.delete(rows.keys().next().value)}
+ }
+ item.firstChild.textContent=data.status+' · '+data.method+' '+(data.route||'Unmatched')+' · '+(data.report?.events?.length||0)+' events'
+ item.firstChild.onclick=()=>{out.value=JSON.stringify(data);out.select()}
+}
+</script></html>

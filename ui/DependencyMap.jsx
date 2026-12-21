@@ -1,3 +1,5 @@
+import RouteMap from './RouteMap.jsx'
+import RelationReview from './RelationReview.jsx'
 import Horizon from './Horizon.jsx'
 import {FileCode2,FileBox,Layers,Server,Monitor,GitFork,ChevronRight} from 'lucide-react'
 import {dragPositions} from './storage.mjs'
@@ -33,6 +35,8 @@ function FitPane(){
 }
 
 const meaning={
+ navigation:'Navigates to a local page','file reference':'Uses a relative filename · working directory unverified','path suffix':'Matches an environment-relative suffix · variable unresolved',
+ documentation:'Mentions a local file in documentation', 'script reference':'References a file in a script',
  script:'Loads a browser script',stylesheet:'Loads a stylesheet',
  import:'Loads a local module', 're-export':'Exposes exports from another module',
  call:'Calls an imported symbol with a matching definition',render:'Uses an imported JSX component',
@@ -52,6 +56,9 @@ export default function DependencyMap({files,layoutPositions,arrange,index,items
  const [selected,choose]=useState(''),[audit,show]=useState(false),[filter,setFilter]=useState('')
  const [diagram,setDiagram]=useState(null),[proofFilter,findProof]=useState('')
  const [reason,setReason]=useState('')
+ const [routes,setRoutes]=useState(false)
+ const [review,investigate]=useState(false)
+ React.useEffect(()=>investigate(false),[files])
  const [focus,setFocus]=useState(false),[kind,setKind]=useState(''),[page,setPage]=useState(0)
  const evidence=useMemo(()=>{
   const rows=connections(files,index)
@@ -65,7 +72,7 @@ export default function DependencyMap({files,layoutPositions,arrange,index,items
   const seen=new Set(evidence.flatMap(r=>[r.from,r.to]))
   return Object.values(index).filter(n=>!seen.has(n.path)).map(n=>[n,explain(n)])
  },[index,evidence])
- function reset(){setDiagram(null);findProof('');choose('');setPage(0);show(false)}
+ function reset(){setRoutes(false);investigate(false);setDiagram(null);findProof('');choose('');setPage(0);show(false)}
  function inspect(n){reset();visit(n,false,true);setFocus(true)}
  const map=useMemo(()=>{
   const vertices=new Map(),owners=new Map(),arcs=new Map()
@@ -155,17 +162,22 @@ export default function DependencyMap({files,layoutPositions,arrange,index,items
  return <>
  <div className="mapInfo graphStats archTools">
  <GitFork size={14}/>
- <button aria-pressed={!focus} onClick={()=>{reset();setFocus(false)}}>Architecture</button>
- <button aria-pressed={focus} onClick={()=>{reset();setFocus(true)}}>Around file</button>
- <button onClick={()=>setDiagram(!graphMode)}>{graphMode?'List':'Diagram'}</button>
+ <button aria-pressed={!routes&&!focus} onClick={()=>{reset();setFocus(false)}}>Architecture</button>
+ <button aria-pressed={!routes&&focus} onClick={()=>{reset();setFocus(true)}}>Around file</button>
+ <button aria-pressed={routes} onClick={()=>{reset();setRoutes(true)}}>HTTP paths</button>
+ {!routes&&<><button onClick={()=>setDiagram(!graphMode)}>{graphMode?'List':'Diagram'}</button>
  <select aria-label="Relationship" value={kind} onChange={e=>{reset();setKind(e.target.value)}}>
  <option value="">All relations</option>
  {[...new Set(evidence.map(r=>r.type))].sort().map(t=><option key={t}>{t}</option>)}
  </select>
- <button aria-pressed={audit} onClick={()=>{choose('');show(!audit)}}>Unlinked {missing.length}</button>
+ <button aria-pressed={audit} onClick={()=>{choose('');investigate(false);show(!audit)}}>Unlinked {missing.length}</button>
+ <button aria-pressed={review} onClick={()=>{choose('');show(false);investigate(!review)}}>Investigate</button>
  {map.pages>1&&<><button disabled={!current} onClick={()=>{choose('');setPage(current-1)}}>←</button>{current+1}/{map.pages}<button disabled={current+1>=map.pages} onClick={()=>{choose('');setPage(current+1)}}>→</button></>}
+ </>}
  </div>
+ {routes?<RouteMap rows={evidence} files={files} index={index} inspect={inspect}/>:<>
  <div className="archHint">{focus?active+' · '+map.total+(map.total===1?' neighbor':' neighbors'):map.total+' linked groups and files'} · {meaning[kind]||'Source → dependency · select an arrow for evidence'}</div>
+ {review&&<RelationReview files={files} index={index} missing={missing} inspect={inspect}/>}
  {audit&&<div className="proofs archEvidence">
  <select value={reason} aria-label="Reason for missing links" onChange={e=>setReason(e.target.value)}>
  <option value="">All reasons</option>
@@ -189,21 +201,21 @@ export default function DependencyMap({files,layoutPositions,arrange,index,items
   for(const row of a.proofs)counts.set(row.type,(counts.get(row.type)||0)+1)
   return <section key={a.id} className={selected===a.id?'inspected':''}>
    {[a.source,null,a.target].map((key,i)=>{
-    if(!key)return <button key="arrow" className="archArrow" title="Inspect references" onClick={()=>{findProof('');choose(a.id)}}>⟶</button>
+    if(!key)return <button key="arrow" className="archArrow" title="Inspect references" onClick={()=>{investigate(false);show(false);findProof('');choose(a.id)}}>⟶</button>
     const item=map.nodes.find(n=>n.data.item.path===key).data.item
     return <button key={key} title={key} onClick={()=>item.kind==='folder'?(reset(),toggle(key)):inspect(item)}>
      {item.kind==='folder'?<Layers size={15}/>:<FileCode2 size={15}/>}{item.name}
     </button>
    })}
-   <button className="archKinds" onClick={()=>{findProof('');choose(a.id)}}>
+   <button className="archKinds" onClick={()=>{investigate(false);show(false);findProof('');choose(a.id)}}>
     {[...counts].map(([t,n])=><span key={t} style={{color:ink[t]||'#e8c48f'}}>{n} {t}</span>)}<ChevronRight size={14}/>
    </button>
   </section>
  })}
  {map.nodes.filter(n=>n.data.item.kind==='folder').map(n=><button className="archExpand" key={n.id} onClick={()=>{reset();toggle(n.data.item.path)}}>Explore {n.data.item.path} · {n.data.internal||0} internal references</button>)}
- </div>:<div className="canvas dependencyMap"><Horizon/><Flow edgeTypes={edgeTypes} onEdgeClick={(_,edge)=>{findProof("");choose(edge.id)}} onPaneClick={()=>choose('')}  key={JSON.stringify([map.nodes.map(n=>n.data.item.path),map.edges.map(e=>e.id)])} edges={map.edges} nodes={map.nodes.map(n=>({...n,width:198,height:66,position:layoutPositions[(focus?'around:'+active+':':'')+n.data.item.path]||n.position}))} nodesDraggable onNodesChange={changes=>arrange(prev=>dragPositions(prev,changes,id=>(focus?'around:'+active+':':'')+map.nodes.find(n=>n.id===id).data.item.path))} nodesConnectable={false} deleteKeyCode={null} minZoom={.07} fitView fitViewOptions={{padding:.1,maxZoom:1.15}} onNodeClick={(_,n)=>{
+ </div>:<div className="canvas dependencyMap"><Horizon/><Flow edgeTypes={edgeTypes} onEdgeClick={(_,edge)=>{investigate(false);show(false);findProof("");choose(edge.id)}} onPaneClick={()=>choose('')}  key={JSON.stringify([map.nodes.map(n=>n.data.item.path),map.edges.map(e=>e.id)])} edges={map.edges} nodes={map.nodes.map(n=>({...n,width:198,height:66,position:layoutPositions[(focus?'around:'+active+':':'')+n.data.item.path]||n.position}))} nodesDraggable onNodesChange={changes=>arrange(prev=>dragPositions(prev,changes,id=>(focus?'around:'+active+':':'')+map.nodes.find(n=>n.id===id).data.item.path))} nodesConnectable={false} deleteKeyCode={null} minZoom={.07} fitView fitViewOptions={{padding:.1,maxZoom:1.15}} onNodeClick={(_,n)=>{
   const item=n.data.item
   if(item.kind==='folder'){reset();toggle(item.path)}
   else inspect(item)
- }}><FitPane/><Background color="#354759" gap={22}/><Controls position="top-left" orientation="horizontal" showInteractive={false}/></Flow></div>}</>
+ }}><FitPane/><Background color="#354759" gap={22}/><Controls position="top-left" orientation="horizontal" showInteractive={false}/></Flow></div>}</>}</>
 }

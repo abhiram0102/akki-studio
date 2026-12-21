@@ -1,5 +1,5 @@
 import os
-from routers import assistant, provider, benchmark, team, memory, workspace
+from routers import assistant, provider, benchmark, team, memory, workspace, relations
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -24,7 +24,7 @@ install_python(app,local_client)
 install_reference(app,local_client)
 
 
-for router in (provider.router, assistant.router, benchmark.router, team.router, memory.router, workspace.router):
+for router in (provider.router, assistant.router, benchmark.router, team.router, memory.router, workspace.router, relations.router):
     app.include_router(router, dependencies=[Depends(local_client)])
 
 

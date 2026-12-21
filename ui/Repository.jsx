@@ -169,7 +169,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  }
  const index=useMemo(()=>{
   const result=Object.create(null),next=new Map()
-  const changedSet=cache.current.size!==Object.keys(files).length||Object.keys(files).some(p=>!cache.current.has(p)||/(?:^|\/)vite\.config\.[cm]?[jt]s$/.test(p)&&cache.current.get(p).data!==files[p])
+  const changedSet=cache.current.size!==Object.keys(files).length||Object.keys(files).some(p=>!cache.current.has(p)||/(?:^|\/)(?:vite\.config\.[cm]?[jt]s|tsconfig\.json)$/.test(p)&&cache.current.get(p).data!==files[p])
   for(const p of Object.keys(files).sort()){
    const old=cache.current.get(p)
    const root=old&&old.data===files[p]?old.root:analyze(p,files[p])
@@ -463,7 +463,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
   importFiles({target:{files:list}},'folder',null,selected,prefix)
  }}/>
  return <main className={'repo'+(home?' atHome':'')+(wide?' wideMap':'')+(compact?' compact':'')+(ai?' chatting':'')+(solo?' solo':'')} style={visible?{}:{display:'none'}}>
- {requests&&<Requests inspect={row=>{setSession(s=>({...s,mode:'Repair',repairCapture:row}));capture(false);trace(false);talk(true);widen(false);isolate(false)}} index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
+ {requests&&<Requests source={files} inspect={row=>{setSession(s=>({...s,mode:'Repair',repairCapture:row}));capture(false);trace(false);talk(true);widen(false);isolate(false)}} index={index} visit={(n,t)=>{trace(false);visit(n,t)}} close={()=>capture(false)}/>}
  {tracing&&<TraceView linked={!!folderLink} workspace={workspace} applyEdit={(k,v)=>{commit({...files,[k]:v},k);trace(false);pick('');print('Applied model edit to draft. Review and run tests.')}} restored={draftGraph} saveGraph={saveGraph} notice={shelf.notice} index={index} files={files} base={base} entry={fn?path+':'+fn.qual:owner} input={input} edit={edit} close={g=>{stash(g);trace(false)}} source={(n,g)=>{stash(g);trace(false);visit(n,false)}}/>}
  {choosing&&<div className="shade"><div role="dialog" aria-label="Open folder" className="mountChooser">
   <h2>Open folder</h2>

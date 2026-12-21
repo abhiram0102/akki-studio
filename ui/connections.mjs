@@ -1,3 +1,4 @@
+import {projectRelations,normalizeLocal} from './projectRelations.mjs'
 import {flatten,resolveImport} from './repository.mjs'
 
 // Only direct, quoted asset URLs. Avoid resolving through dynamic base URLs.
@@ -6,16 +7,17 @@ function htmlLinks(root,text,index,add){
  const dir=root.path.slice(0,root.path.lastIndexOf('/')+1)
  const webRoot=dir.split(/(?:^|\/)public\//)[0]
  const prefix=webRoot&&!webRoot.endsWith('/')?webRoot+'/':webRoot
- const tags=/<!--[\s\S]*?-->|<(script|link)\b[^>]*>/gi
+ const tags=/<!--[\s\S]*?-->|<(script|link|a)\b[^>]*>/gi
  let line=1,last=0
  for(const match of text.matchAll(tags)){
   if(!match[1])continue
   const script=match[1].toLowerCase()==='script'
-  if(!script&&!/\srel\s*=\s*['"]stylesheet['"]/i.test(match[0]))continue
+  const nav=match[1].toLowerCase()==='a'
+  if(!script&&!nav&&!/\srel\s*=\s*['"]stylesheet['"]/i.test(match[0]))continue
   const url=match[0].match(script?/\ssrc\s*=\s*['"]([^'"]+)['"]/i:/\shref\s*=\s*['"]([^'"]+)['"]/i)?.[1]
   if(!url||/^(?:\w+:|\/\/)/.test(url))continue
   const spec=url.split(/[?#]/)[0]
-  if(!spec||/[{}$]/.test(spec))continue
+  if(!spec||nav&&!/\.html?$/i.test(spec)||/[{}$]/.test(spec))continue
   let target
   if(spec.startsWith('/')){
    const possible=[prefix+spec.slice(1),prefix+'public'+spec].filter(p=>Object.hasOwn(index,p))
@@ -24,7 +26,7 @@ function htmlLinks(root,text,index,add){
   if(!target)continue
   line+=text.slice(last,match.index).split('\n').length-1
   last=match.index
-  add({path:root.path,kind:'config',name:url,children:[],line,from:last,to:last+match[0].length},target,script?'script':'stylesheet',url)
+  add({path:root.path,kind:'config',name:url,children:[],line,from:last,to:last+match[0].length},target,nav?'navigation':script?'script':'stylesheet',url)
  }
 }
 
@@ -46,20 +48,7 @@ export function connections(files,index){
   const path=root.path,text=files[path],dir=path.slice(0,path.lastIndexOf('/')+1)
   if(typeof text!=='string')continue
   if(/\.html?$/i.test(path))htmlLinks(root,text,index,add)
-  if(root.name==='Dockerfile'||/^(docker-)?compose\.ya?ml$/.test(root.name)){
-   let from=0,line=0
-   for(const raw of text.split('\n')){
-    const node={...root,from,line:++line,to:from+raw.length,children:[],kind:'config'}
-    from+=raw.length+1
-    const build=raw.match(/^\s*build:\s*['"]?\.\/([\w./-]+)['"]?\s*$/)
-    if(build)add(node,dir+build[1].replace(/\/$/,'')+'/Dockerfile','build')
-    if(root.name!=='Dockerfile')continue
-    const cmd=raw.match(/^\s*(CMD|ENTRYPOINT)\s+(\[.*\])\s*$/i)
-    if(cmd)try{for(const file of JSON.parse(cmd[2]))if(typeof file==='string')add(node,dir+file.replace(/^\.\//,''),'command')}catch{}
-    const copy=raw.match(/^\s*COPY\s+((?!--from)[^[]+)$/i)
-    if(copy)for(const file of copy[1].trim().split(/\s+/).slice(0,-1))if(!file.startsWith('--'))add(node,dir+file.replace(/^\.\//,''),'copy')
-   }
-  }
+  projectRelations(root,text,index,add)
   for(const n of flatten(root)){
    if(n.kind==='import'){
     add(n,n.target,n.reexport?'re-export':'import',n.spec||n.name)
@@ -72,10 +61,18 @@ export function connections(files,index){
    if(n.kind!=='call'&&n.kind!=='decorator')continue
    const raw=text.slice(n.from,Math.min(n.to,n.from+600))
    if(['require','import'].includes(n.name)){
-    const spec=raw.match(/^[^(]+\(\s*['"](\.[^'"]+)['"]\s*\)/)?.[1]
-    if(spec)add(n,resolveImport(path,spec,files),'import',spec)
+    const spec=raw.match(/^[^(]+\(\s*['"]((?:\.|@\/)[^'"]+)['"]\s*\)/)?.[1]
+    if(spec)add(n,resolveImport(path,spec.split(/[?#]/)[0],files),'import',spec)
    }
-   if(n.name==='os.path.join'&&/^os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*['"]([^'"/]+)['"]\)$/.test(raw))
+   if(/^(?:fs\.)?(?:readFileSync|readFile)$/.test(n.name)||n.name.endsWith('.fulfill')){
+    const ref=raw.match(/^[^(]+\(\s*(?:path\s*=\s*)?['"]([.\w/-]+)['"]/)
+    if(ref&&!ref[1].startsWith('/'))add(n,normalizeLocal(path,ref[1]),'file reference',ref[1])
+   }
+   if(n.name==='window.open'){
+    const ref=raw.match(/^window\.open\(\s*['"](\/[^'"?#]+\.html)['"]/)
+    if(ref&&path.includes('/public/'))add(n,path.split('/public/')[0]+'/public'+ref[1],'navigation',ref[1])
+   }
+   if(n.name==='os.path.join'&&/^os\.path\.join\(os\.path\.dirname\((?:os\.path\.abspath\(__file__\)|__file__)\),\s*['"]([^'"/]+)['"]\)$/.test(raw))
     add(n,dir+raw.split(/['"]/)[1],'path')
    if(n.direct&&n.symbol==='apiRequest'&&definitions.get(n.target)?.get(n.symbol)){
     const request=raw.match(/^[^(]+\(\s*['"](GET|POST|PUT|PATCH|DELETE)['"]\s*,\s*['"](\/[^'"?#]+)['"]/i)
@@ -87,13 +84,22 @@ export function connections(files,index){
    const route=n.name.match(/^(?:app|router|api|blueprint)\.(route|get|post|put|patch|delete)$/i)
    const uri=raw.match(/^[^(]+\(\s*f?(['"])([^'"]+)\1/)?.[2]
    if(!uri)continue
-   if(route&&(!path.endsWith('.py')||n.kind==='decorator')&&uri.startsWith('/')&&!/[{:<>]/.test(uri)){
+   if(route&&(path.endsWith('.py')?n.kind==='decorator':n.symbol!=='api'&&/^\s*,/.test(raw.slice(raw.indexOf(uri)+uri.length+1)))&&uri.startsWith('/')&&!/[{:<>]/.test(uri)){
     const methods=route[1]==='route'?(raw.match(/methods\s*=\s*\[([^\]]+)\]/)?.[1].match(/\b(GET|POST|PUT|PATCH|DELETE)\b/g)||(/methods\s*=/.test(raw)?[]:['GET'])):[route[1].toUpperCase()]
     for(const method of methods){
      const key=method+' '+uri
      if(!routes.has(key))routes.set(key,[])
      routes.get(key).push(n)
     }
+   }
+   // Require a concrete receiver, a forwarding method and fetch in the same client.
+   const wrapper=n.name.match(/^(\w+)\.(get|post|put|patch|delete)$/)
+   if(wrapper&&n.symbol==='api'&&uri.startsWith('/')){
+    const src=files[n.target]
+    if(typeof src==='string'&&/\b(?:const|let)\s+api\s*=\s*new\s+ApiClient\s*\(/.test(src)&&
+     /\bclass\s+ApiClient\b/.test(src)&&/\bfetch\(\s*url\s*,/.test(src)&&
+     new RegExp('\\b'+wrapper[2]+'\\(endpoint[^)]*\\)\\s*\\{[^{}]{0,240}this\\.request\\(endpoint,\\s*\\{\\s*method:\\s*["\\x27]'+wrapper[2].toUpperCase()+'["\\x27]').test(src))
+     requests.push([n,wrapper[2].toUpperCase()+' '+uri.split(/[?#]/)[0]])
    }
    const method=n.name==='fetch'?(raw.match(/method\s*:\s*['"]([a-z]+)['"]/i)?.[1]||(/^\s*(?:\)|,\s*\{\s*headers\s*:\s*\w+\(\)\s*,?\s*\})/.test(raw.slice(raw.indexOf(uri)+uri.length+1))?'GET':null)):n.name.match(/^(?:requests|httpx|axios)\.(get|post|put|patch|delete)$/)?.[1]
    const url=uri.replace(/^(?:https?:\/\/[^/]+|\{\w+\})(?=\/)/,'').split(/[?#]/)[0]

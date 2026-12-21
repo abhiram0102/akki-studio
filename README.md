@@ -12,6 +12,9 @@
 
 Choose **Open folder** for a linked workspace with on-demand source loading, a persistent browser index and change detection. Use **Full Studio** for execution, tracing and Ask AI. For large local Git checkouts, configure **STUDIO_FOLDERS** in the Studio API. The same picker supports editable and read-only folders. In Full Studio, use **Architecture** for grouped dependencies, **Around file** for direct neighbors and **Unlinked** for missing evidence. [See the setup, real browser benchmarks and limitations](docs/workspace.md).
 
+**Follow a request through your stack.** Choose **Map → HTTP paths** to inspect a route from its browser entry point to its handler and response reader. Open **Requests** for real instrumented calls. Use **Investigate** to rank indirect references with the configured model. [Set up tracing and review evidence](docs/workspace.md#trace-a-local-application).
+
+
 ## Can Studio repair a failing test?
 
 We ran Qwen4-35B-A3B-Fable-5-Q8_0 on ten small Python projects with seeded bugs. Each approach got one plan and one patch per project. A fix had to pass two visible tests and two held-out tests.

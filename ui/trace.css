@@ -32,3 +32,15 @@
 .runtimeEvents{max-height:46%;overflow:auto;padding:8px;background:#091524;font:12px/1.6 monospace;color:#80ebd0}
 .runtimeEvents button{display:block;width:100%;text-align:left;white-space:normal;height:auto;margin-top:4px;font:12px/1.5 monospace;overflow-wrap:anywhere}
 .runtimeEvents button:disabled{opacity:.85}
+
+.requestPanel .pathSteps{display:flex;flex-direction:column;gap:5px;overflow:auto;padding:12px;max-height:56vh;background:#0b1726;border-left:2px solid #36536f}
+.requestPanel .pathSteps strong{padding:6px;color:#82e4c6;overflow-wrap:anywhere}
+.requestPanel .pathSteps small{color:#efcd95}
+.requestPanel .pathSteps button,.requestPanel .pathSteps select{flex:none;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:12px;padding:8px}
+.requestPanel nav{flex-wrap:wrap}
+.requestPanel{max-height:95vh;overflow:auto}
+
+.requestPanel .pathSteps button{position:relative;background:#10243a;border:1px solid #25405e;color:#cbe2f6;margin-left:12px}
+.requestPanel .pathSteps button:before{position:absolute;left:-18px;top:9px;content:'◆';color:#7ed9c2;font-size:10px}
+.requestPanel .pathSteps button:hover{border-color:#72cdb8}
+.requestPanel .pathSteps strong{background:#11342f;border-radius:6px}
