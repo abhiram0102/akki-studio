@@ -62,10 +62,16 @@ def nodes_for(job, usage=None):
         grouped = s.get("groups") or (multifault.groups(job, top, s["baseline"].get("failures", []))
                                         if not s.get("retry_count") else [])
         if grouped:
+            filters = multifault.filter_sites(job.files[top], grouped) if not s.get("retry_count") else []
+            if filters:
+                excerpt = multifault.filter_packet(filters, job.task_prompt)
+                if excerpt and len(excerpt.encode()) <= budget:
+                    return {"selected":[top], "packed":excerpt, "groups":grouped, "filters":True,
+                            "tokens_used":len(excerpt.encode()), "stop":""}
             shared = multifault.packet(job, top, grouped, budget, s.get("retained", {}))
             if shared:
                 paths, text = shared
-                return {"selected":paths, "packed":text, "groups":grouped,
+                return {"selected":paths, "packed":text, "groups":grouped, "filters":False,
                         "tokens_used":len(text.encode()), "stop":""}
             if s.get("groups"):
                 return {"stop":"Remaining failure context exceeds budget"}
@@ -139,7 +145,11 @@ def nodes_for(job, usage=None):
             prompt = ("Independently correct each failing invariant. Keep old constraints unless contradicted. "
                       "Use general rules, never hardcode test data. Check empty inputs and edge cases.\n"
                       +multifault.predicate_guidance(sites,job.task_prompt+" "+s["packed"])+"\n")
-            if sites:
+            if s.get("filters"):
+                schema = {str(i):"condition" for i in range(len(sites))}
+                prompt = ('One short Python boolean each. Only shown variables and builtins. Numeric literals. '
+                          'JSON only '+json.dumps(schema,separators=(",",":"))+'; no examples.')
+            elif sites:
                 prompt += ('Replace ONLY the final return statement in each target. Use its existing locals. '
                            'You may compute extra variables first. Use zero base indent. Return only a JSON object '
                            'mapping each function name to Python source ending with return, e.g. {"fn":"return ..."}')
@@ -154,9 +164,12 @@ def nodes_for(job, usage=None):
             fence = chr(96)*3
             if s.get("groups"):
                 raw = re.sub(r"^`{3}(?:python|py|json)?\s*|\s*`{3}$", "", raw)
-                apply = multifault.return_patch if sites else multifault.rewrite
-                changes, diff = apply(job.files,s["selected"][0],s["groups"],
-                                                  s.get("retained", {}),raw)
+                if s.get("filters"):
+                    filters = multifault.filter_sites(job.files[path], s["groups"])
+                    changes, diff = multifault.filter_patch(job.files, path, filters, raw)
+                else:
+                    apply = multifault.return_patch if sites else multifault.rewrite
+                    changes, diff = apply(job.files, path, s["groups"], s.get("retained", {}), raw)
             else:
                 if raw.startswith(fence+"json") and raw.endswith(fence):
                     raw = raw[7:-3].strip()

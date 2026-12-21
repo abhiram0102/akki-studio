@@ -36,6 +36,8 @@ The release run used **36.8% fewer tokens**. Qwen proposed the changes and Studi
 
 [How to use grouped Repair](docs/grouped-repair.md) · [Trial costs and outcomes](benchmarks/multifault.jsonl)
 
+**Follow-up on the same two filters.** Studio can ask for a short predicate per eligible comprehension. Three Qwen runs used 185, 185 and 182 tokens and passed all 26 tests each time. The median was 84.4% below the previous 1,188-token grouped repair. The optimization uses domain-specific cues developed on this case. [Eligibility and limitations](docs/grouped-repair.md#compact-filter-repair) · [All six trials](benchmarks/compact-filters.jsonl)
+
 ### Earlier historical comparison across three repositories
 
 We ran regression tests from real fixes against each parent revision. Both versions ranked all three faulty files first. Qwen repaired one issue with the previous build and two with the flow and predicate build, before grouped Repair.

@@ -77,3 +77,39 @@ def test_guard(): assert upper(2)==2
         self.assertTrue(result["verification"]["passed"])
         self.assertIn(">= 0.5",result["proposed_diff"])
         self.assertEqual(result["changes"][self.path],candidate.replace("0.7","0.5"))
+
+
+    def test_filter_guard_scope_and_fallback(self):
+        source = """def lower(rows):
+    return [é for é in rows if é is not None]
+
+def upper(rows):
+    return {x for x in rows if x > 0}
+"""
+        sites = m.filter_sites(source,self.groups)
+        self.assertIsNone(m.filter_packet(sites,"Include missing rows"))
+        self.assertIn("for é in rows",m.filter_packet(sites,"Exclude duplicates"))
+        path = self.path
+        edits = json.dumps({"0":"é > 3","1":"x < 10"})
+        changes,_ = m.filter_patch({path:source},path,sites,edits)
+        self.assertIn("(é is not None) and (é > 3)",changes[path])
+        self.assertIn("(x > 0) and (x < 10)",changes[path])
+        for bad in ({"0":"True"}, {"0":"é > FAKE","1":"True"},
+                    {"0":"(v := 1)","1":"True"}, {"0":"é\nreturn 2","1":"True"}):
+            with self.assertRaises(ValueError):
+                m.filter_patch({path:source},path,sites,json.dumps(bad))
+        self.assertFalse(m.filter_sites(self.source,self.groups))
+
+    def test_filter_packet_omits_test_and_function_bodies(self):
+        source = """def lower(rows):
+    return [label for label,n in rows.items() if n > 1]
+
+def upper(texts):
+    return [line for line in texts if len(line.split()) > 2]
+"""
+        sites = m.filter_sites(source,self.groups)
+        packet = m.filter_packet(sites,"Skip rare labels and retain prose")
+        self.assertIn("rows.items()",packet)
+        self.assertIn("line.split()",packet)
+        self.assertNotIn("def ",packet)
+        self.assertNotIn("test_",packet)

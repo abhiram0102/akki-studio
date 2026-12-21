@@ -1,0 +1,6 @@
+{"run":1,"stage":"development","prompt_tokens":162,"completion_tokens":109,"total_tokens":271,"passed":17,"tests":26}
+{"run":2,"stage":"development","prompt_tokens":140,"completion_tokens":39,"total_tokens":179,"passed":25,"tests":26}
+{"run":3,"stage":"development","prompt_tokens":141,"completion_tokens":41,"total_tokens":182,"passed":26,"tests":26}
+{"run":4,"stage":"repeat","prompt_tokens":141,"completion_tokens":44,"total_tokens":185,"passed":26,"tests":26}
+{"run":5,"stage":"repeat","prompt_tokens":141,"completion_tokens":44,"total_tokens":185,"passed":26,"tests":26}
+{"run":6,"stage":"repeat","prompt_tokens":141,"completion_tokens":41,"total_tokens":182,"passed":26,"tests":26}

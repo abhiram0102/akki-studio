@@ -53,3 +53,11 @@ npm test
 ```
 
 The private source and raw diffs are excluded from the public repository. To evaluate additional projects, use the [historical benchmark protocol](../benchmarks/README.md#historical-regression-protocol) with a trusted local checkout. Report each model attempt and local verification separately.
+
+## Compact filter repair
+
+On the first grouped attempt Studio checks whether each function ends in a single-generator Python list, set or dictionary comprehension with exactly one guard. For supported exclusion tasks it sends the issue, numbered iteration expressions and short cues. The model returns one extra boolean condition per site. Studio parses each expression, checks its names, combines it with the original guard using logical AND and verifies the full suite. This can exclude false positives. It cannot recover filtered-out values or fix unrelated control flow. Ineligible groups retain the ordinary repair packet. A failed verification can use the broader packet on retry, increasing cost.
+
+The frequency and language prompts were developed on this AKKI regression. They explicitly suggest comparing with the largest count and checking for a majority of alphabetic tokens. Other exclusion requests can use the existing guard as context. These hints can be inappropriate outside this domain. Inspect generated thresholds, language assumptions and repeated work inside loops before accepting a patch.
+
+The same Qwen4-35B-A3B-Fable-5-Q8_0 service ran three development attempts followed by three repeat trials with model retries disabled. The first two attempts failed verification. All three final trials passed 26 tests with one model call each. Each used 141 input tokens and 44, 44 and 41 output tokens respectively. The median of 185 is 84.4% below the previous grouped run and 90.2% below the earlier 1,880-token run. All six attempts together used 1,184 tokens. These repeated measurements cover one historical case. They do not establish average savings across projects or other Studio modes. [Full ledger](../benchmarks/compact-filters.jsonl)

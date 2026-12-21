@@ -97,6 +97,7 @@ class HarnessState(TypedDict, total=False):
     evidence: dict
     baseline: dict
     calls: list[dict]
+    filters: bool
     groups: list[dict]
     retained: dict[str, str]
     retained_cases: dict[str, str]

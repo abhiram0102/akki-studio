@@ -1,6 +1,6 @@
 """Group distinct failing call sites in one Python module, without model calls."""
 import ast
-
+import re
 import json
 from difflib import SequenceMatcher
 
@@ -223,3 +223,91 @@ def threshold_variants(original, candidate):
                 continue
             replacement = line[:right.col_offset]+str(value).encode()+line[right.end_col_offset:]
             yield "".join([*lines[:index], replacement.decode(), *lines[index+1:]])
+
+
+def filter_sites(source, grouped):
+    """Only optimize single-generator comprehensions with an existing guard."""
+    sites = return_sites(source, grouped)
+    if len(sites) < 2:
+        return []
+    result = []
+    for site in sites.values():
+        expr = site.value
+        if not isinstance(expr, (ast.ListComp, ast.SetComp, ast.DictComp)):
+            return []
+        if len(expr.generators) != 1:
+            return []
+        gen = expr.generators[0]
+        if gen.is_async or len(gen.ifs) != 1:
+            return []
+        result.append(expr)
+    return result
+
+
+def filter_packet(sites, issue):
+    lines = []
+    # An extra guard can remove false positives, never recover missing items.
+    terms = set(re.findall(r"[a-z]+", issue.lower()))
+    exclusion = terms.intersection({"exclude","omit","reject","skip","discard","remove"})
+    for i, node in enumerate(sites):
+        gen = node.generators[0]
+        attrs = {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
+        if (isinstance(gen.iter, ast.Call) and isinstance(gen.iter.func, ast.Attribute)
+                and gen.iter.func.attr == "items" and terms.intersection({"rare","frequent","rank","frequency"})):
+            cue = "require support relative to max count (allow several winners)"
+        elif "split" in attrs and terms.intersection({"prose","words","sentence","language"}):
+            split = next((ast.unparse(n) for n in ast.walk(gen.ifs[0])
+                          if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                          and n.func.attr == "split"), None)
+            if not split:
+                return None
+            cue = f"majority of tokens from {split} must satisfy token.isalpha()"
+        elif exclusion:
+            cue = f"keep if {ast.unparse(gen.ifs[0])} and what additional condition?"
+        else:
+            return None
+        lines.append(f"{i}: for {ast.unparse(gen.target)} in {ast.unparse(gen.iter)}: {cue}")
+    return "\n".join(lines)
+
+
+def filter_patch(files, path, sites, raw):
+    """Only append a condition. Original predicates, outputs and iteration stay intact."""
+    if not sites or test_file(path) or path.endswith("conftest.py") or not path.endswith(".py"):
+        raise ValueError("Protected source")
+    edits = json.loads(raw)
+    if not isinstance(edits, dict) or set(edits) != set(map(str, range(len(sites)))):
+        raise ValueError("Expected a predicate per site")
+    source = files[path].encode()
+    offsets = [0]
+    for line in source.splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
+    inserts = []
+    for i, site in enumerate(sites):
+        guard = site.generators[0].ifs[0]
+        text = edits[str(i)]
+        if not isinstance(text, str) or len(text) > 1200:
+            raise ValueError("Expected a short predicate")
+        try:
+            predicate = ast.parse(text.strip(), mode="eval").body
+        except (SyntaxError, RecursionError) as exc:
+            raise ValueError("Invalid predicate") from exc
+        if any(isinstance(n, (ast.NamedExpr, ast.Await, ast.Yield, ast.YieldFrom, ast.Lambda))
+               for n in ast.walk(predicate)):
+            raise ValueError("Unsupported predicate")
+        gen = site.generators[0]
+        available = {n.id for part in (gen.target, gen.iter, gen.ifs[0])
+                     for n in ast.walk(part) if isinstance(n, ast.Name)}
+        available.update({"max", "min", "sum", "len", "abs", "any", "all", "round", "int", "float"})
+        available.update(n.id for n in ast.walk(predicate)
+                         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+        if any(isinstance(n, ast.Name) and n.id not in available for n in ast.walk(predicate)):
+            raise ValueError("Unknown variable in generated predicate")
+        start = offsets[guard.lineno-1] + guard.col_offset
+        end = offsets[guard.end_lineno-1] + guard.end_col_offset
+        inserts.append((start, end, ast.unparse(predicate).encode()))
+    for start, end, condition in sorted(inserts, reverse=True):
+        source = source[:start] + b"(" + source[start:end] + b") and (" + condition + b")" + source[end:]
+    changed = source.decode()
+    _parse(changed)
+    changes = {path:changed}
+    return changes, combined_diff(files, changes)
