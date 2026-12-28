@@ -1,3 +1,4 @@
+import Guide from './Guide.jsx'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import CM from '@uiw/react-codemirror'
 import {oneDark} from '@codemirror/theme-one-dark'
@@ -184,7 +185,7 @@ export default function Workspace({source,close,full}){
   {items.slice(0,edgeLimit).map(([p,n],i)=><button key={i} title={p} onClick={()=>local?jump(n):visit(p,label==='Imported by'?n:1)}>{p}<small>L{n}</small></button>)}
   {items.length>edgeLimit&&<button onClick={()=>expand(edgeLimit+50)}>Show more</button>}</section>
  return <main className="fastWorkspace">
-  <header><button aria-label="Close workspace" onClick={()=>canLeave()&&close()}><ArrowLeft size={16}/> Studio</button>
+  <header><Guide view={{screen:'Local folder workspace',tab,files:listing.paths.length}}/><button aria-label="Close workspace"  onClick={()=>canLeave()&&close()}><ArrowLeft size={16}/> Studio</button>
    <strong>{listing.name||'Workspace'}</strong>
    <span>{listing.paths.length.toLocaleString()} files</span>
    {ready&&<span>Editor {ready}</span>}

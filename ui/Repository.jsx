@@ -189,7 +189,64 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  const node=useMemo(()=>root&&flatten(root).find(n=>identity(n)===active)||root,[root,active])
  const fn=node?.kind==='function'&&node.qual&&path.endsWith('.py')?node:null
  const linked=links[owner]||[]
+ const section=assets?'Artifacts':flow?'Flow':detail?'Files':'Map'
+ workspace.view=section
+ workspace.label=label
+ const [paletteOpen,paletteShow]=useState(false),[term,findTerm]=useState('')
+ const [ratio,resize]=useState(46)
+ const [flowStart,pinFlow]=useState(null)
+ const [trail,moveTrail]=useState({past:[],future:[]})
+ const [recent,setRecent]=useState([])
+ const viewport=useRef(null)
+ const current=()=>({path,active,section,query,open,expanded,owner,flowStart})
+ const remember=()=>moveTrail(t=>({past:[...t.past,current()].slice(-60),future:[]}))
+ function navigate(view){
+  remember();isolate(false);widen(false);filter(view==='Artifacts');setFlow(view==='Flow');level(view==='Files')
+  if(view==='Flow')pinFlow(node.kind==='function'?node:null)
+ }
+ function travel(backwards){
+  const from=backwards?'past':'future',to=backwards?'future':'past'
+  const t=trail[from].at(-1)
+  if(!t||!index[t.path])return
+  moveTrail({...trail,[to]:[...trail[to],current()],[from]:trail[from].slice(0,-1)})
+  select(t.path);pick(t.active);focus(t.owner);expand(t.open);toggle(t.expanded);search(t.query)
+  level(t.section==='Files');filter(t.section==='Artifacts');setFlow(t.section==='Flow');pinFlow(t.flowStart)
+  isolate(false);widen(false);pending.current=flatten(index[t.path]).find(n=>identity(n)===t.active)||index[t.path]
+ }
+ useEffect(()=>{moveTrail({past:[],future:[]});setRecent([]);pinFlow(null)},[space])
+ useEffect(()=>{setRecent(prev=>[path,...prev.filter(p=>p!==path&&index[p])].slice(0,8))},[path,space])
+ useEffect(()=>{
+  function keys(e){
+   if(home||fast||tracing||modal||requests||document.querySelector('.guideDock'))return
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){e.preventDefault();findTerm('');paletteShow(true)}
+   if(e.key==='Escape')paletteShow(false)
+   if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();travel(e.key==='ArrowLeft')}
+  }
+  window.addEventListener('keydown',keys);return()=>window.removeEventListener('keydown',keys)
+ })
+ const commands=useMemo(()=>{
+  if(!paletteOpen)return []
+  const q=term.toLowerCase().trim()
+  const hits=['Map','Files','Flow','Artifacts','Ask AI','Execution graph','Requests'].filter(k=>k.toLowerCase().includes(q)).map(k=>({name:k,action:k}))
+  for(const p of new Set([...recent,...Object.keys(index)])){
+   if(!index[p])continue
+   if(p.toLowerCase().includes(q))hits.push({name:p,target:index[p]})
+   if(q)for(const n of flatten(index[p]))if(['function','class'].includes(n.kind)&&n.name.toLowerCase().includes(q))hits.push({name:n.name+' · '+p+':'+n.line,target:n})
+   if(hits.length>=60)break
+  }
+  return hits.slice(0,60)
+ },[term,index,paletteOpen,recent])
+ function executeCommand(item){
+  if(!item)return
+  paletteShow(false)
+  if(item.target){isolate(false);visit(item.target,false)}
+  else if(item.action==='Ask AI'){talk(true);widen(false);isolate(false)}
+  else if(item.action==='Execution graph')trace(true)
+  else if(item.action==='Requests')capture(true)
+  else navigate(item.action)
+ }
  function visit(n,toggle,keepMap=false){
+  if(n.kind!=='folder')remember()
   const id=identity(n),next=new Set(open)
   if(toggle&&next.has(id))next.delete(id);else next.add(id)
   if(n.kind!=='folder')widen(false)
@@ -218,7 +275,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    const start=v.state.doc.line(Math.min(n.line,v.state.doc.lines)).from
    const delta=data.slice(0,n.from).split('\n').pop().length
    const anchor=Math.min(start+delta,v.state.doc.length)
-   v.dispatch({selection:{anchor,head:n.kind==='file'?0:Math.min(v.state.doc.length,anchor+data.slice(n.from,n.to).replaceAll('\r\n','\n').length)},scrollIntoView:true})
+   v.dispatch({selection:{head:anchor,anchor:n.kind==='file'?0:Math.min(v.state.doc.length,anchor+data.slice(n.from,n.to).replaceAll('\r\n','\n').length)},scrollIntoView:true})
   })
   return()=>cancelAnimationFrame(frame)
  },[path,active,open,visible])
@@ -245,7 +302,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  function commit(next,p=path){
   if(next!==files)setSession(s=>{
    const memory=s.run?persistentMemory(s.run):s.memory
-   return {mode:'Ask',memory:memory?{...memory,revision:memory.revision+1}:undefined}
+   return {mode:'Ask',turns:s.turns,chatId:s.chatId,memory:memory?{...memory,revision:memory.revision+1}:undefined}
   })
   undo({space,files,path,links,label,steps,layout,draftGraph,base,folderLink});if(next!==files&&draftGraph&&Object.keys(next).length!==Object.keys(files).length)stash(null);shelf.say('');mark(true);set(next);select(p);preview(null)
  }
@@ -434,7 +491,7 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
    dialog('')
   })
  }
- const ctx={selected:node,open,active,visit,index,detail,query,inspect:n=>{visit(n,false);setFlow(true)}}
+ const ctx={selected:node,open,active,visit,index,detail,query,inspect:n=>{visit(n,false);pinFlow(n);setFlow(true)}}
  const currentStep=fn&&path.startsWith(base)?[moduleName(path.slice(base.length)),fn.qual]:null
  function accept(){
   commit({...files,...proposal});pick('');queue([])
@@ -492,19 +549,32 @@ export default function Repository({initial,studioFiles,name,back,apply,visible}
  <input hidden type="file" multiple ref={add} onChange={e=>importFiles(e,'add')}/>
  <input hidden type="file" ref={replace} onChange={e=>importFiles(e,'replace')}/>
  </header>
- <section>
+ <section ref={viewport} style={{'--pane':ratio+'%'}}>
+ {paletteOpen&&<div className="shade" onClick={()=>paletteShow(false)}><div className="jumpBox" onKeyDown={e=>{if(e.target.tagName!=='BUTTON')return;const items=[...e.currentTarget.querySelectorAll('input,button')];const i=items.indexOf(e.target);if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();items[i+(e.key==='ArrowDown'?1:-1)]?.focus()}}} role="dialog" aria-label="Jump to" onClick={e=>e.stopPropagation()}>
+ <input autoFocus aria-label="Find files, symbols and actions" placeholder="Find files, symbols and actions…" value={term} onChange={e=>findTerm(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&commands.length)executeCommand(commands[0]);if(e.key==='ArrowDown'){e.preventDefault();e.currentTarget.parentElement.querySelector('button')?.focus()}}}/>
+ {!commands.length&&<p>No matches. Try a shorter name.</p>}
+ {commands.map((item,i)=><button key={i} onClick={()=>executeCommand(item)}>{item.name}</button>)}</div></div>}
  {ai&&!home&&<RepoAssistant workspace={workspace} key={path} path={path} index={index} files={files} fn={fn} close={()=>talk(false)} apply={(k,v)=>{commit({...files,[k]:v},k);pick('');talk(false);fold(false);print('Applied to draft. Review and run tests.')}}/>}
- <article className="mapPanel">{importNote&&<div role="status" className="mapInfo importStatus">{importNote}<button onClick={()=>report('')}>×</button></div>}<nav><button className={!flow&&!detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(false);filter(false)}}><Boxes/>Map</button>
- <button className={!flow&&detail&&!assets?'tab':''} onClick={()=>{setFlow(false);level(true);filter(false)}}><Files/>Files</button>
- <button className={flow?'tab':''} onClick={()=>{filter(false);setFlow(true)}}><Workflow/>Flow</button>
- <button className={assets?'tab':''} onClick={()=>{setFlow(false);filter(!assets)}}><Package/>Artifacts</button>
+ <article className="mapPanel"><div className="trailBar">
+ <button aria-label="Go back" title="Back · Alt + Left" disabled={!trail.past.length} onClick={()=>travel(true)}>←</button>
+ <button aria-label="Go forward" title="Forward · Alt + Right" disabled={!trail.future.length} onClick={()=>travel(false)}>→</button>
+ <strong title={path}>{section} / {path.split('/').at(-1)}{node.kind==='function'?' / '+node.name:''}</strong>
+ <button onClick={()=>{findTerm('');paletteShow(true)}}>Jump · Ctrl P</button></div>{importNote&&<div role="status" className="mapInfo importStatus">{importNote}<button onClick={()=>report('')}>×</button></div>}<nav><button className={!flow&&!detail&&!assets?'tab':''} onClick={()=>navigate('Map')}><Boxes/>Map</button>
+ <button className={!flow&&detail&&!assets?'tab':''} onClick={()=>navigate('Files')}><Files/>Files</button>
+ <button className={flow?'tab':''} onClick={()=>navigate('Flow')}><Workflow/>Flow</button>
+ <button className={assets?'tab':''} onClick={()=>navigate('Artifacts')}><Package/>Artifacts</button>
  <span>{Object.keys(files).length} files</span><button className="expandMap" title={wide?'Show editor':'Expand map'} aria-label={wide?'Show editor':'Expand map'} onClick={()=>widen(!wide)}>{wide?<Minimize2/>:<Maximize2/>}</button></nav>
  <nav><input type="search" aria-label="Search repository" placeholder="Find symbol…" value={query} onChange={e=>search(e.target.value)}/>
  <button onClick={()=>{expand(new Set());toggle(new Set())}}>Collapse</button><button onClick={()=>ask('New file')}><Plus/>File</button><button disabled={busy} onClick={()=>add.current.click()}><Upload/>Upload</button></nav>
- {flow?<SourceFlow files={files} index={index} visit={visit} query={query} selected={root&&flatten(root).find(n=>n.kind==='function'&&identity(n)===active)}/>:!detail&&!assets?<DependencyMap key={String(wide)+String(home)+String(compact)} files={files} layoutPositions={layout} arrange={arrange} items={items} index={index} links={links} active={path} visit={visit} expanded={expanded} toggle={p=>toggle(new Set([...expanded,p]))}/>:<div className="tree"><Branch items={items} ctx={ctx}/>{!items.length&&<p>No matching files</p>}</div>}
+ {flow?<SourceFlow files={files} index={index} visit={n=>{visit(n,false);setFlow(true)}} query={query} selected={flowStart}/>:!detail&&!assets?<DependencyMap key={String(wide)+String(home)+String(compact)} files={files} layoutPositions={layout} arrange={arrange} items={items} index={index} links={links} active={path} visit={visit} expanded={expanded} toggle={p=>toggle(new Set([...expanded,p]))}/>:<div className="tree"><Branch items={items} ctx={ctx}/>{!items.length&&<p>No matching files</p>}</div>}
  <footer>{flow?'Expand calls to follow arguments. Open source to edit.':assets?'Choose a file to preview, replace or link.':detail?'Expand a function to inspect its logic. ↗ follows a reference.':'Select a folder to expand, a file for its neighbors or an arrow for source lines.'}</footer>
  </article>
  <article className="editorPanel">
+ <div role="separator" aria-label="Resize explorer" aria-orientation="vertical" tabIndex={0} aria-valuenow={ratio} className="splitGrip"
+ onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+ onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const r=viewport.current.getBoundingClientRect();resize(Math.max(26,Math.min(70,Math.round((e.clientX-r.left)*100/r.width))))}}}
+ onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')resize(Math.max(26,Math.min(70,ratio+(e.key==='ArrowLeft'?-2:2))))}}/>
+ <div className="fileTabs">{recent.filter(p=>index[p]).map(p=><button key={p} title={p} aria-pressed={p===path} onClick={()=>{visit(index[p],false);if(flow)setFlow(true)}}>{p.split('/').at(-1)}</button>)}</div>
  <nav className="fileBar">
  <button aria-label={solo?'Show map':'Expand editor'} title={solo?'Show map':'Expand editor'} onClick={()=>{talk(false);isolate(!solo)}}>{solo?<PanelLeftOpen/>:<PanelLeftClose/>}</button>
  <FileCode2/><strong title={path}>{path}</strong><span/>

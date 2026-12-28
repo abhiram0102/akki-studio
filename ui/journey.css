@@ -1,0 +1,50 @@
+.guideDock{position:fixed;z-index:150;inset:12px 12px 12px auto;display:flex;flex-direction:column;gap:12px;width:min(440px,calc(100vw - 24px));background:#0d192a;color:#edf4ff;padding:16px;border:1px solid #415672;box-shadow:0 18px 80px #020615bb;border-radius:18px;font:14px/1.6 'DM Sans',sans-serif}
+.guideDock :is(button,input,textarea){font:inherit;min-width:0}
+.guideDock :is(input,textarea){flex:none;padding:10px;margin:0;background:#091222}
+.guideDock textarea{height:88px;resize:vertical}
+.guideDock small,.guideDock p{color:#b3c4db}
+.guideDock [role=alert]{color:#ffbea5}
+.guideTools,.threadRow,.chatActions,.trailBar,.fileTabs{display:flex;align-items:center;gap:6px}
+.guideTools>:first-child,.trailBar strong{margin-right:auto}
+.guideDock button svg,.chatActions svg,.helpLaunch svg{width:15px;height:15px;flex:none}
+.guideBody{flex:1;overflow:auto;min-height:0;padding-right:5px;overflow-wrap:anywhere}
+.guideBody h2{font:italic 28px 'Newsreader',Georgia,serif;color:#ffe1a7}
+.guideBody .suggest,.threadRow>button:first-child{display:block;width:100%;margin:5px 0;text-align:left;white-space:normal;overflow-wrap:anywhere;flex:1;padding:11px}
+.threadRow small{display:block;font-size:11px}
+.threadRow button[aria-pressed=true]{color:#ffd081}
+.guideTurn{margin-bottom:18px;white-space:pre-wrap}
+.guideTurn strong{display:block;background:#223650;padding:10px 14px;border-radius:10px;margin:6px 0 12px}
+.reference{max-height:34%;overflow:auto}
+.reference summary{cursor:pointer;color:#ffda97;padding:5px}
+.reference details{padding-left:10px}
+.chatActions{padding:6px 10px;flex-wrap:wrap}
+.repo .chatActions button,.repo .trailBar button,.repo .fileTabs button{font-size:12px;padding:5px 8px;background:#122339;color:#cedff0;border:1px solid #31445b}
+.repo .trailBar,.fileTabs{min-height:36px;padding:4px 10px;border-bottom:1px solid #24364e;flex:none;overflow:auto}
+.trailBar strong{font-size:12px;color:#b9c9dc;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.repo .fileTabs button[aria-pressed=true]{color:#ffda97;background:#3a3026;border-color:#745332}
+.repo .fileTabs button:hover,.repo .trailBar button:hover{border-color:#ddba7a}
+.repo .fileTabs button{max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.repo .editorPanel{position:relative}
+.splitGrip{display:none}
+@media(min-width:901px){
+ .repo:not(.atHome,.wideMap,.solo,.chatting)>section{grid-template-columns:minmax(335px,var(--pane,46%)) minmax(0,1fr)}
+ .repo:not(.atHome,.wideMap,.solo,.chatting) .splitGrip{display:block;position:absolute;z-index:6;left:0;top:35%;height:30%;width:6px;background:#435974;border-radius:4px;cursor:col-resize;touch-action:none}
+ .repo .splitGrip:hover{background:#ffc466}
+ .repo:not(.atHome).chatting>section{grid-template-columns:minmax(295px,29%) minmax(300px,34%) minmax(0,1fr)}
+ .repo.chatting .mapPanel{display:flex}
+ .repo.chatting .repoAssistant{order:3}
+ .repo.chatting .editorPanel{order:2}
+ .repo.chatting .mapPanel{order:1}
+}
+.repo .jumpBox{width:min(640px,94vw);max-height:70vh;overflow:auto;padding:15px;border-radius:16px;background:#0c1a2c;border:1px solid #485b71}
+.repo .jumpBox input,.repo .jumpBox button{width:100%;padding:12px;text-align:left}
+.repo .jumpBox input{position:sticky;top:0;z-index:2}
+.repo .jumpBox button{display:block;overflow-wrap:anywhere;background:none;border-color:transparent}
+.repo .jumpBox button:is(:hover,:focus-visible,:first-of-type){background:#1c324b}
+.pathFinder{border:1px solid #3d5269;padding:10px;border-radius:10px;margin:10px 0}
+.pathFinder summary{cursor:pointer;color:#ffda97}
+.pathFinder input,.pathFinder button{width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;margin:3px 0}
+.pathFinder small{display:block;margin:6px 0}
+.repo .workspaceHead{flex-wrap:wrap}
+.repo .mapPanel .react-flow__controls{top:auto!important;bottom:10px!important;left:10px!important;transform:none!important}
+@media(max-width:900px){.repo.chatting .mapPanel{display:flex}.repo.chatting>section{display:flex;flex-direction:column}.repo.chatting .repoAssistant{min-height:410px}.repo .workspaceHead{height:auto}.guideDock{padding:10px;gap:7px}}

@@ -1,3 +1,4 @@
+import Paths from './Paths.jsx'
 import React,{useMemo,useState} from 'react'
 import {sourceFlow} from './sourceFlow.mjs'
 
@@ -31,6 +32,7 @@ export default function SourceFlow({files,index,visit,query,selected}){
  const props={files,visit}
  return <div className="sourceFlow">
  <small>Static paths · {routes.length} HTTP matches · {graph.records.size} functions. Arguments and returns are source expressions. Branches may not run.</small>
+ <Paths graph={graph} initial={selectedRecord||hit?.caller} visit={visit}/>
  {Object.values(index).some(n=>n.warning)&&<details><summary>Partial parsing</summary>{Object.values(index).filter(n=>n.warning).map(n=><div key={n.path}>{n.path} · {n.warning}</div>)}</details>}
  {selectedRecord&&!choice?<Step {...props} key={selected.path+selected.from} record={selectedRecord} initial/>:null}
  {!!routes.length&&<select aria-label="HTTP request path" value={selectedRecord&&!choice?'':hit.site.path+':'+hit.site.from} onChange={e=>choose(e.target.value)}>

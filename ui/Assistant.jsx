@@ -1,3 +1,4 @@
+import Guide from './Guide.jsx'
 import ProjectMemory from './ProjectMemory.jsx'
 import React from 'react'
 import {api} from './api.mjs'
@@ -14,7 +15,9 @@ export default function Assistant(props){
   return ()=>ctrl.abort()
  },[])
  return <>
-  <div className="modeSwitch" role="group" aria-label="Assistant mode">
+  <div className="chatActions"><Guide embedded workspace={workspace} view={{screen:workspace.view||'Code assistant',mode:session.mode,language:symbol.path.split('.').pop(),files:Object.keys(files).length}}/>
+ {session.mode==='Ask'&&<button onClick={()=>setSession(s=>({...s,turns:[],chatId:null,goal:'',result:null,events:[]}))}>New chat</button>}</div>
+ <div className="modeSwitch"  role="group" aria-label="Assistant mode">
    {['Ask','Plan','Build','Repair'].map(mode=><button key={mode} aria-pressed={mode===session.mode} onClick={()=>setSession(s=>({...s,mode}))}>{mode}</button>)}
   </div>
   <ProjectMemory key={workspace.space} workspace={workspace}/>

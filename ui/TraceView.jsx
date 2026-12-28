@@ -1,3 +1,4 @@
+import Guide from './Guide.jsx'
 import {Timeline} from './AgentPanel.jsx'
 import Horizon from './Horizon.jsx'
 import {Braces,Check,GitFork,Maximize,Network,Sparkles,Waypoints,ChartNoAxesGantt} from 'lucide-react'
@@ -154,7 +155,7 @@ export default function TraceView({linked,workspace,applyEdit,restored,saveGraph
  function step(i){play(false);seek(i);if(events[i])inspect(key(events[i]))}
  if(!initial)return <div className="shade"><div className="review">No Python definitions under this execution root.<button onClick={close}>Back</button></div></div>
  return <div className="traceView">
- <header className="traceHead"><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>{linked?"Save to folder":"Browser snapshot"}</button>
+ <header className="traceHead"><button onClick={()=>close(snapshot())}><BackIcon/>Repository</button><b>Execution graph</b><Guide view={{screen:'Execution graph',mode:custom?'Wire branches':'Code calls',parallel,selected:selected.size,events:events.length}}/><button onClick={()=>saveGraph(snapshot())}><SaveIcon/>{linked?"Save to folder":"Browser snapshot"}</button>
  <button disabled={busy} onClick={()=>schedule(!parallel)}>{parallel?'Parallel':'Sequential'}</button>
  <button disabled={busy} className={!custom?'tab':''} onClick={()=>{clear();wireMode(false)}}>Code calls</button>
  <button disabled={busy} className={custom?'tab':''} onClick={()=>{clear();wireMode(true);include(new Set())}}>Wire branches</button>

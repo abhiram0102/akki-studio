@@ -1,3 +1,4 @@
+import {extend,listChats,saveChat} from './journey.mjs'
 import RepairPanel from './RepairPanel.jsx'
 import AgentArtifacts from './AgentArtifacts.jsx'
 import {manuals} from './artifacts.mjs'
@@ -101,7 +102,16 @@ function DevelopmentPanel({workspace,files,index,graph,symbol}){
       if(latest.current!==files||Object.keys(d.changes).some(p=>Object.hasOwn(files,p)&&!Object.hasOwn(source,p)))throw Error('Source changed or file protected.')
       update({result:d,run:{stack:input.stack,staged:d.changes}})
      }else update({result:d})
-     if(kind==='done'&&d.answer)update({turns:[...turns,{question:goal,answer:d.answer}].slice(-20),goal:''})
+     if(kind==='done'&&d.answer){
+      const turn={question:goal,answer:d.answer,view:symbol.path}
+      let chatId=session.chatId
+      if(mode==='Ask')try{
+       const old=listChats(localStorage).find(r=>r.id===chatId&&r.scope===workspace.space)
+       const next=extend(old,turn,workspace.space,workspace.label||symbol.path)
+       saveChat(localStorage,next);chatId=next.id
+      }catch{fail('Chat could not be saved in this browser.')}
+      update({chatId,turns:[...turns,turn].slice(-20),goal:''})
+     }
     }
    })
   }catch(e){fail(abort.signal.aborted?'Stopped. No files applied.':e.message)}
@@ -173,7 +183,7 @@ function DevelopmentPanel({workspace,files,index,graph,symbol}){
     </>}
    </>}
    {!!events.length&&<details open><summary>Agents · {events.length}</summary><Timeline events={events}/></details>}
-   {!!turns.length&&<details><summary>Recent questions · {turns.length}</summary>{turns.map((t,i)=><div key={i}><b>{t.question}</b><pre>{t.answer}</pre></div>)}<button onClick={()=>update({turns:[]})}>Clear history</button></details>}
+   {!!turns.length&&<details><summary>Recent questions · {turns.length}</summary>{turns.map((t,i)=><div key={i}><b>{t.question}</b><pre>{t.answer}</pre></div>)}<button onClick={()=>update({turns:[],chatId:null})}>Start fresh</button></details>}
    {!busy&&session.thread&&<button onClick={clear}>Discard run and delete checkpoints</button>}
   </div>
  </div>

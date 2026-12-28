@@ -1,3 +1,4 @@
+import Guide from './Guide.jsx'
 import {linkedFolders} from './projectIdentity.mjs'
 import React,{useState} from 'react'
 import {BookOpen,FolderOpen,FileArchive,ArrowUpRight,ArrowRight,FilePlus2,Workflow,History,GitBranch,X,ChevronRight,Network,CodeXml,Play,Download} from 'lucide-react'
@@ -19,7 +20,7 @@ export default function Welcome({relink,dropFolder,openFolder,copyFolder,skip,se
  <Landscape/>
  <div className="rim">
  <Signature home={()=>window.scrollTo(0,0)}/>
- <button onClick={()=>show(true)}><BookOpen/>Quick guide</button>
+ <Guide view={{screen:'Home',saved:saved.length}}/><button onClick={()=>show(true)}><BookOpen/>Quick guide</button>
  <a href="https://github.com/abhiram0102/akki-studio" target="_blank" rel="noreferrer">GitHub <ArrowUpRight/></a>
  </div>
  <div className="intro">

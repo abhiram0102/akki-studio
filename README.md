@@ -313,3 +313,11 @@ python worker/test_trace.py
 ```
 
 [Repository guide](REPOSITORY.md) · [MIT license](LICENSE) · [Back to top](#akki-studio)
+
+## Navigate a project and get help
+
+Open a folder or ZIP and check the import count. In Full Studio use **Jump** (Ctrl+P) to search for files, symbols and actions. Use the arrow keys and Enter to choose a result. Back and Forward (Alt+Left and Alt+Right) retrace your visits. Drag the divider to adjust the editor.
+
+In **Flow**, expand **Find a call path or check impact**. Pick a starting function to see its possible upstream callers. Choose a destination for the shortest directed path through resolved calls and HTTP links. Select a hop to open its source. Dynamic dispatch and missing files can leave gaps. For observed behavior use Requests with an instrumented app or trace a Python run.
+
+Open **Ask AI · Help** for screen-specific guidance. **Use offline help now** switches a pending request to the local manual. For code questions use **Ask AI** inside a project. History keeps completed exchanges in this browser on this origin. Search, pin, rename or delete a conversation there. Resume a project conversation from the same workspace. Answers may contain source excerpts, so use a trusted browser profile.
