@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from .agents import (agent, intake_agent, verifier_agent, critic_agent, patch_agent,
                      parse, PROMPT_LIMIT)
 from .investigation import investigate
-from .evidence import check_answer
+from .evidence import check_answer, cited_retry
 from .state import Job
 from .tools import test_file
 
@@ -148,6 +148,13 @@ def supervisor(job,budget,emit,saver):
         return {"request":request,"answers":[],"attempts":0,"failures":[],"changes":{}}
 
     async def intake(s):
+        # A focused, read-only question can go directly to source retrieval.
+        if job.mode == "Ask" and ":" in job.focus and len(s["request"]) <= 2400:
+            return {"brief":dict(goal=s["request"], target_scope=[job.focus.split(":")[0]],
+                                 clarity_score=1, questions=[], assumptions=[],
+                                 success_criteria=["Cite the supplied source"],
+                                 subtask_plan=["Locate the implementation and explain it"]),
+                    "meter":meter()}
         brief=await intake_agent(overview,budget,emit)("Resolve objective and blocking decisions",
             {"request":job.history+"\nCurrent request: "+s["request"],"answers":"\n".join(s["answers"])[-5000:]})
         return {"brief":brief,"meter":meter()}
@@ -178,6 +185,23 @@ def supervisor(job,budget,emit,saver):
                       + d["goal"] + "\n" + d["source"])
             text = await budget.infer("analyst",prompt,False,paths=s["context"]["paths"])
             issue = check_answer(text, spans)
+            if issue in ("No checkable source citation", "Citation outside supplied source") and spans:
+                focus = job.focus.split(":")[0]
+                span = next((r for r in spans if r["path"] == focus), spans[0])
+                lines = job.files[span["path"]].splitlines()
+                snippet = "\n".join(f"{i}|{lines[i-1]}" for i in range(span["start"], span["end"]+1))
+                retry = ('Use only the numbered source below. Return JSON with "answer" (short explanation) '
+                         'and "line" (integer before | that supports the answer). If insufficient return {}.\n'
+                         + d["goal"][:2400] + "\n" + span["path"] + "\n" + snippet)
+                if len(retry) < PROMPT_LIMIT-512 and budget.calls and budget.chars > len(retry)+512:
+                    raw = await budget.infer("analyst",retry,True,paths=[span["path"]])
+                    try:
+                        revised = cited_retry(json.loads(raw), span)
+                    except ValueError:
+                        revised = None
+                    if revised:
+                        return {"answer":revised,"status":"answered"}
+
             if issue:
                 return {"answer":"Withheld · "+issue,"status":"needs evidence"}
             return {"answer":text,"status":"answered"}

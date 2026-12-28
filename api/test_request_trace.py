@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from request_trace import install_request_trace
@@ -25,6 +25,10 @@ def make_client():
     @app.get("/api/data")
     async def data(secret: str):
         return StreamingResponse(generate())
+
+    @app.post("/api/echo")
+    async def echo(request: Request):
+        return {"length": len(await request.body())}
 
     return TestClient(app, base_url="http://localhost")
 
@@ -51,3 +55,14 @@ class RequestTraceTest(unittest.TestCase):
                 self.assertEqual(a.get(path, headers=key).status_code, 404)
                 headers["sec-fetch-site"] = "cross-site"
                 self.assertNotIn("x-studio-report", a.get(url, headers=headers).headers)
+
+    def test_counts_only_consumed_bytes(self):
+        with tempfile.TemporaryDirectory() as base, patch("tempfile.gettempdir", return_value=base):
+            with make_client() as client:
+                headers = {"x-studio-trace": str(uuid4()), "sec-fetch-site": "same-origin"}
+                response = client.post("/api/echo", headers=headers, content=b"private-value")
+                self.assertEqual(response.json(), {"length": 13})
+                report = client.get("/api/studio-runtime-report", headers={
+                    "x-studio-report": response.headers["x-studio-report"]})
+                self.assertEqual(report.json()["received"], 13)
+                self.assertNotIn("private-value", report.text)

@@ -90,7 +90,7 @@ class TraceMiddleware:
         trace_id = headers.get("x-studio-trace", "")
         if not re.fullmatch(r"[a-f0-9-]{36}", trace_id):
             return await self.app(scope, receive, send)
-        state = dict(start=now, root=self.root, paused=set(), events=[], chunks=0, size=0, done=False, limited=False)
+        state = dict(start=now, root=self.root, paused=set(), events=[], received=0, chunks=0, size=0, done=False, limited=False)
         key = None
         if self.root and headers.get("host","").split(":")[0] in ("localhost","127.0.0.1") and headers.get("sec-fetch-site") == "same-origin" and sys.getprofile() in (None, _profile):
             self.reports = {k:v for k,v in self.reports.items() if now-v["start"] < 120}
@@ -100,6 +100,12 @@ class TraceMiddleware:
                 token = _active.set(state)
                 self.users += 1
                 sys.setprofile(_profile)
+
+        async def observe_receive():
+            message = await receive()
+            if message["type"] == "http.request":
+                state["received"] += len(message.get("body", b""))
+            return message
 
         async def emit(message):
             if message["type"] == "http.response.start":
@@ -120,7 +126,7 @@ class TraceMiddleware:
             await send(message)
 
         try:
-            await self.app(scope, receive, emit)
+            await self.app(scope, observe_receive if key else receive, emit)
         finally:
             if key:
                 state.update(done=True, elapsed=round((perf_counter()-now)*1000, 2))

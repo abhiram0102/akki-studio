@@ -20,15 +20,16 @@
   channel.postMessage(row)
   const key=matched&&get('X-Studio-Report')
   if(key)readReport(key,row).catch(()=>{})
+  return row
  }
  async function readReport(key,row){
   for(let i=0;i<120&&enabled();i++){
-   const res=await original.call(globalThis,'/api/studio-runtime-report',{headers:{'X-Studio-Report':key},cache:'no-store'})
+   const res=await original.call(globalThis,new URL('/api/studio-runtime-report',location.origin),{headers:{'X-Studio-Report':key},cache:'no-store'})
    if(res.status===404){await new Promise(resolve=>setTimeout(resolve,1000));continue}
    if(!res.ok)return
    const report=await res.json()
    if(!enabled())return
-   channel.postMessage({...row,report})
+   row.report=report;channel.postMessage(row)
    if(report.done)return
    await new Promise(resolve=>setTimeout(resolve,i<4?250:1000))
   }
@@ -41,7 +42,22 @@
   headers.set('X-Studio-Trace',item.id)
   try{
    const res=await original.call(this,input,{...options,headers})
-   finish(item,res.status,key=>res.headers.get(key))
+   const row=finish(item,res.status,key=>res.headers.get(key))
+   // Observe only reads made by the app. Never clone, buffer or serialize bodies.
+   if(row&&Object.isExtensible(res))for(const method of ['json','text','blob','arrayBuffer','formData']){
+    const read=res[method]
+    if(typeof read!=='function')continue
+    try{Object.defineProperty(res,method,{configurable:true,writable:true,value:async function(...args){
+     const result=await read.apply(this,args)
+     if(this===res&&enabled())try{
+      row.consumer=method
+      row.outputType=result===null?'null':Array.isArray(result)?'array':typeof result
+      row.readMs=Math.round((performance.now()-item.start)*100)/100
+      channel.postMessage(row)
+     }catch{}
+     return result
+    }})}catch{}
+   }
    return res
   }catch(e){finish(item,0,()=>null);throw e}
  }

@@ -36,3 +36,12 @@ test('offline instructions distinguish help from model replies',()=>{
  assert.match(referenceAnswer('How do I follow a backend request?','Home'),/^Offline reference .*Requests captures/)
  assert.match(referenceAnswer('What can I do here?','Flow'),/check impact/)
 })
+import {runtimeSteps,eventTarget} from './runtime.mjs'
+test('observed replay keeps browser consumption, call order and partial results distinct',()=>{
+ const event={kind:'call',name:'read',line:20,ms:1,file:'a.py',info:'x: str'}
+ const row={page:'App',method:'GET',caller:'app.js',status:200,elapsed:4}
+ assert.equal(runtimeSteps(row).length,2)
+ const steps=runtimeSteps({...row,report:{received:0,events:[event],limited:true,done:false,size:10,chunks:1},consumer:'json',outputType:'object',readMs:5})
+ assert.deepEqual(steps.map(x=>x.title),['GET · App','Request body read by server','call · read','Trace truncated','Streaming','Browser · HTTP 200','Browser read · json'])
+ assert.equal(eventTarget([{name:'read',line:3},{name:'read',line:20}],event).line,20)
+})

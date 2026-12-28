@@ -149,3 +149,15 @@ def retrieve(job, seeds, hops, limit):
             add(path,max(1,line-10),line+55,"graph window")
     return dict(paths=list(dict.fromkeys(s["path"] for s in spans)),
                 excerpt="".join(parts), spans=spans, hops=hops)
+
+def cited_retry(response, span):
+    """Only render a model-selected line from the exact span supplied on retry."""
+    if not isinstance(response, dict):
+        return None
+    line, answer = response.get("line"), response.get("answer")
+    if type(line) is not int or not span["start"] <= line <= span["end"]:
+        return None
+    if not isinstance(answer, str) or not answer.strip():
+        return None
+    text = f"{answer.strip()} [{span['path']}:{line}]"
+    return None if check_answer(text, [span]) else text

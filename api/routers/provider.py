@@ -38,7 +38,7 @@ async def complete(question: Question, fast=False):
     token=os.environ.get("FAST_MODEL_KEY" if alternate else "MODEL_KEY")
     headers={"Authorization":"Bearer "+token} if token else {}
     try:
-        async with httpx.AsyncClient(timeout=230,trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(230, connect=8),trust_env=False) as client:
             payload={
                 "model":model,"messages":[{"role":"user","content":question.goal}],
                 "stream":False,"max_tokens":OUTPUT_LIMIT}
@@ -72,5 +72,7 @@ async def complete(question: Question, fast=False):
             return {"answer": answer, "model": model,
                     "completion_tokens":usage.get("completion_tokens") if isinstance(usage,dict) else None,
                     "prompt_tokens": count if type(count) is int and count >= 0 else None}
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        raise HTTPException(503, "Cannot reach the model server. Check its network, VPN and configured endpoint.")
     except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError,OSError):
         raise HTTPException(502,"Check the configured chat completions endpoint and model.")

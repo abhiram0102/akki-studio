@@ -321,3 +321,11 @@ Open a folder or ZIP and check the import count. In Full Studio use **Jump** (Ct
 In **Flow**, expand **Find a call path or check impact**. Pick a starting function to see its possible upstream callers. Choose a destination for the shortest directed path through resolved calls and HTTP links. Select a hop to open its source. Dynamic dispatch and missing files can leave gaps. For observed behavior use Requests with an instrumented app or trace a Python run.
 
 Open **Ask AI · Help** for screen-specific guidance. **Use offline help now** switches a pending request to the local manual. For code questions use **Ask AI** inside a project. History keeps completed exchanges in this browser on this origin. Search, pin, rename or delete a conversation there. Resume a project conversation from the same workspace. Answers may contain source excerpts, so use a trusted browser profile.
+
+### Replay a live request
+
+In **Requests**, select a recorded request and press **Replay request**. Pause or drag the stage slider to inspect an event. **Open source** jumps to a matching function when Studio can resolve its file. To move a capture between local origins, select the request in the recorder, copy its report, then use **Import report → Load request**.
+
+Update both the host app’s copy of `ui/requests.js` and the server middleware in `api/request_trace.py` for full metadata. The recorder tracks bytes consumed through ASGI, Python calls and returns, response chunks and successful fetch body reads through JSON, text, blob, array buffer or form data methods. It reports the result type without storing body values. Direct stream reads and subsequent UI rendering are outside this capture. Replay groups observations by request and uses fixed playback intervals. Browser and server clocks are separate. A route match alone does not confirm that the handler ran.
+
+For short Ask questions about a selected function, Studio retrieves source directly. When a citation is missing or out of range, the analyst can retry once with a numbered source excerpt. Studio checks that the cited line is in the supplied excerpt. Review the actual line to verify the explanation.

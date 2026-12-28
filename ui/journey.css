@@ -48,3 +48,12 @@
 .repo .workspaceHead{flex-wrap:wrap}
 .repo .mapPanel .react-flow__controls{top:auto!important;bottom:10px!important;left:10px!important;transform:none!important}
 @media(max-width:900px){.repo.chatting .mapPanel{display:flex}.repo.chatting>section{display:flex;flex-direction:column}.repo.chatting .repoAssistant{min-height:410px}.repo .workspaceHead{height:auto}.guideDock{padding:10px;gap:7px}}
+.requestPanel .pathSteps .runtimeReplay{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;flex:none;height:auto;min-height:0;padding:14px;border-radius:10px;background:#122e40;border:1px solid #316071;overflow-wrap:anywhere}
+.runtimeReplay>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.runtimeReplay input{width:100%;accent-color:#61ddcb;cursor:pointer}
+.requestPanel .pathSteps .runtimeReplay button{margin:0}
+.requestPanel .pathSteps .runtimeReplay button:before{content:none}
+.runtimeReplay b{color:#83ebcf}
+
+.reportImport{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px}
+.reportImport textarea{flex:1;min-width:180px;max-height:100px;color:inherit;background:#10243a;padding:10px;border-radius:8px}

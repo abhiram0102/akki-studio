@@ -29,17 +29,18 @@ export function Requests({close,index:files,source,visit,inspect}){
  const [rows,update]=useState([]),[index,choose]=useState(0),[running,set]=useState(false)
  const [nodes,move]=useState([])
  const [origin,host]=useState('http://localhost'),[detail,expand]=useState(true),[error,warn]=useState('')
+ const [paste,setPaste]=useState(null)
  const remote=React.useRef(null)
  const row=rows[index]
  function accept(data){
   if(!data||!['id','caller','method','page'].every(k=>typeof data[k]==='string')||
-    !['handler','route'].every(k=>data[k]==null||typeof data[k]==='string')||
-    !['status','elapsed','server'].every(k=>data[k]==null||Number.isFinite(data[k]))||
+    !['handler','route','consumer','outputType'].every(k=>data[k]==null||typeof data[k]==='string')||
+    !['status','elapsed','server','readMs'].every(k=>data[k]==null||Number.isFinite(data[k]))||
     data.report&&(!Array.isArray(data.report.events)||data.report.events.length>2000||
      data.report.events.some(e=>!e||!['file','name','kind','module','info'].every(k=>typeof e[k]==='string')||!Number.isFinite(e.ms)||!Number.isInteger(e.line))||
      !['elapsed','size','chunks'].every(k=>data.report[k]==null||Number.isFinite(data.report[k]))))return warn('Invalid request report')
   update(old=>[data,...old.filter(r=>r.id!==data.id)].slice(0,80))
-  choose(0);warn('')
+  choose(0);warn('');setPaste(null)
  }
  function connect(){
   if(!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))return warn('Use a local HTTP origin without a trailing slash.')
@@ -73,11 +74,14 @@ export function Requests({close,index:files,source,visit,inspect}){
  <nav><b>App requests</b>{row&&inspect&&<button onClick={()=>inspect(row)}>Inspect in Repair</button>}<button className="primary" onClick={()=>set(!running)}>{running?'Stop capture':'Start capture'}</button>
  <a href="/" target="_blank" rel="noreferrer">Open app ↗</a><button onClick={close}>Close</button></nav>
  <nav><input aria-label="Local app origin" value={origin} onChange={e=>host(e.target.value)}/><button onClick={connect}>Connect local app</button>
- <button onClick={()=>{try{const value=prompt('Paste a recorder report');if(value)accept(JSON.parse(value))}catch{warn('Invalid JSON')}}}>Import report</button>
+ <button onClick={()=>setPaste('')}>Import report</button>
  {row&&<button onClick={()=>expand(!detail)}>{detail?'Timing diagram':'Data flow'}</button>}</nav>
+ {paste!==null&&<div className="reportImport"><textarea autoFocus aria-label="Recorder JSON" placeholder="Paste the selected request from the local recorder" value={paste} onChange={e=>setPaste(e.target.value)}/>
+ <button disabled={!paste.trim()} onClick={()=>{try{accept(JSON.parse(paste))}catch{warn('Invalid JSON. Paste a complete recorder report.')}}}>Load request</button>
+ <button onClick={()=>{setPaste(null);warn('')}}>Cancel</button></div>}
  <p>{error||'Start capture for this origin or connect an instrumented local app. Reports exclude payload values.'}</p>
  <section><article className="requestList">{rows.map((r,i)=><button key={r.id} className={index===i?'tab':''} onClick={()=>choose(i)}>{r.status} · {r.method} {r.route||'Unmatched'}</button>)}</article>
- <article>{row?<>{detail?<RequestPath row={row} files={source} index={files} visit={n=>{close();visit(n,false)}}/>:<div className="canvas"><Flow key={row.id} nodes={nodes} edges={nodes.slice(1).map((n,i)=>({id:n.id,source:String(i),target:n.id,animated:true,markerEnd:{type:MarkerType.ArrowClosed}}))} onNodesChange={c=>move(prev=>applyNodeChanges(c,prev))} fitView nodesConnectable={false}><Background/><Controls/></Flow></div>
+ <article>{row?<>{detail?<RequestPath key={row.id} row={row} files={source} index={files} visit={n=>{close();visit(n,false)}}/>:<div className="canvas"><Flow key={row.id} nodes={nodes} edges={nodes.slice(1).map((n,i)=>({id:n.id,source:String(i),target:n.id,animated:true,markerEnd:{type:MarkerType.ArrowClosed}}))} onNodesChange={c=>move(prev=>applyNodeChanges(c,prev))} fitView nodesConnectable={false}><Background/><Controls/></Flow></div>
 }
  <footer>{row.handler} · {row.id}</footer></>:<p>{running?'Waiting for an API request…':'Start capture, then open the app.'}</p>}</article></section>
  </div></div>

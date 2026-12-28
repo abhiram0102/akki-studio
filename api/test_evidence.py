@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from harness.evidence import check_answer, govern, retrieve
+from harness.evidence import check_answer, cited_retry, govern, retrieve
 from harness.knowledge import version
 from harness.state import Job
 
@@ -43,3 +43,12 @@ class EvidenceTests(unittest.TestCase):
         first = result["spans"][0]
         self.assertTrue(first["partial"])
         self.assertTrue(check_answer(f'evidence.py:{first["end"]+1}',result["spans"]))
+
+class CitationRetryTests(unittest.TestCase):
+    def test_only_accept_checked_model_selected_lines(self):
+        span = {"path":"module.py", "start":4, "end":6}
+        self.assertEqual(cited_retry({"answer":"Returns a timestamp", "line":5}, span),
+                         "Returns a timestamp [module.py:5]")
+        for value in ({}, {"line":9}, {"line":True}, {"answer":"Tests passed","line":5},
+                      {"answer":"Unknown","line":5},{"answer":"See other.py:5","line":5}):
+            self.assertIsNone(cited_retry({"answer":"Claim", **value}, span))
